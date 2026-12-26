@@ -2,7 +2,7 @@
 
 [简体中文](README.md) | **English**
 
-Forward **SMS / verification codes / app notifications / incoming calls** from an Android spare phone to your iPhone, another Android phone, or your computer (macOS / Windows).
+Forward **SMS / verification codes / app notifications / missed calls** from an Android spare phone to your iPhone, another Android phone, or your computer (macOS / Windows) — plus QR-scanned file transfer both ways over your own Wi-Fi.
 
 ![license](https://img.shields.io/badge/license-PolyForm%20Noncommercial%201.0.0-blue)
 ![platform](https://img.shields.io/badge/Android-8.0%2B-3DDC84)
@@ -10,25 +10,29 @@ Forward **SMS / verification codes / app notifications / incoming calls** from a
 ![version](https://img.shields.io/badge/version-0.15.19-lightgrey)
 
 <p align="center">
-  <a href="https://airbridge.traesite.cn/#video">
-    <img src="docs/media/demo-preview.gif" width="340" alt="AirBridge 30-second demo preview">
-  </a>
+  <img src="docs/images/app-status-01519.jpg" width="30%" alt="AirBridge 0.15.19 particle status screen">
+  <img src="docs/images/app-settings-01519.jpg" width="30%" alt="Settings → Appearance: dark / light / system and Minimal mode">
+  <img src="docs/images/app-transfer-01519.jpg" width="30%" alt="LAN transfer screen with QR code, address and 6-digit pairing code">
 </p>
 <p align="center">
-  <a href="https://airbridge.traesite.cn/#video"><b>▶ Watch the 30-second demo</b></a>
+  <b>Website: <a href="https://airbridge.traesite.cn">airbridge.traesite.cn</a></b>
   &nbsp;·&nbsp;
-  <a href="https://github.com/mixsad/AirBridge/raw/main/docs/media/airbridge-demo.mp4">Download MP4</a>
+  <a href="https://github.com/mixsad/AirBridge/releases">Download APK / Desktop</a>
 </p>
 
-<p align="center">
-  <img src="docs/images/guide.jpg" width="30%" alt="Setup guide">
-  <img src="docs/images/home.jpg" width="30%" alt="Status screen">
-  <img src="docs/images/channels.jpg" width="30%" alt="Channels screen">
-</p>
 <p align="center">
   <img src="docs/images/desktop-messages.png" width="49%" alt="AirBridge Desktop message list">
   <img src="docs/images/desktop-transfer.png" width="49%" alt="AirBridge Desktop LAN transfer">
 </p>
+
+## What's new in 0.15.19
+
+- **New particle interface**: idle, connected, paused and disconnected are no longer just icons — one breathing cloud of particles changes form with the state. Switch pages and the particles stay in place and reshape while lists glide out from their centre.
+- **Dark by default**: the app opens in dark mode after install. Switch between dark, light and follow-system in Settings → Appearance.
+- **Minimal mode**: also in Settings → Appearance. Turn it on to go back to the original list interface, turn it off to return to particles. The main screen restarts on switch; no data is cleared.
+- **Redrawn envelope icon**: the same blue-and-white gradient line envelope with refined proportions, corners and strokes, updated across Android, the website and the desktop app.
+- **Encrypted Bark push (since 0.15.17)**: add a key to the Bark channel and pushes are sent as AES-256-GCM ciphertext — the Bark server cannot read the body. A “Save to Bark history” toggle and an auto-expiry time keep verification codes out of long-term history.
+- **Full URLs in update notes**: since 0.15.19, links in release notes are no longer truncated.
 
 ## Why this exists
 
@@ -38,16 +42,17 @@ You can't always carry two or three heavy phones with you. If your primary phone
 So I built this app: leave the Android spare somewhere with power and a network, and it forwards incoming SMS, verification codes, notifications and calls to your iPhone. You only carry the iPhone and never miss a message. The same AirBridge can now mirror messages to your computer (macOS / Windows) at the same time.
 
 - **Calls**: handled by carrier call forwarding on the carrier side — **it works even when the Android phone is powered off**.
-- **SMS / notifications / call alerts**: collected by the app and pushed to your iPhone or another Android phone.
-- **No custom app on iPhone**: use Bark (verification codes copied to clipboard automatically) or email (autofill on iOS 17+).
+- **SMS / notifications / missed-call alerts**: collected by the app and pushed to your iPhone or another Android phone.
+- **No custom app on iPhone**: Bark is enough; the email channel also feeds iOS 17+ autofill.
 - **No extra app on an Android receiver either**: install the same APK, choose “Receiver” on first launch, and use the built-in ntfy receiver.
 
 ## Features
 
-- **SMS forwarding**: dual SIM, long SMS reassembly, automatic verification-code detection.
+- **SMS forwarding**: dual SIM, long SMS reassembly, automatic verification-code detection; full text and codes can be copied or opened from the push.
 - **App notification forwarding**: pick apps from an icon grid to forward or block (“Forward selected” / “Block selected” one-tap switch), with keyword filters and quiet hours.
 - **Incoming and missed call alerts**: call notifications include call time, number region and missed-call ring duration. Region lookup uses built-in offline data; no network, no number upload. Customize which fields are shown with live preview under “Status → Call alerts → Call notification details”.
-- **9 sending channels**: Bark, Feishu, WeCom, DingTalk, Telegram, ntfy, **Desktop**, Email, and custom Webhook.
+- **9 sending channels**: Bark, Feishu, WeCom, DingTalk, Telegram, ntfy, **Desktop**, Email SMTP, and custom Webhook.
+- **Encrypted Bark push (0.15.17+)**: the Bark channel accepts an AES-256-GCM key (16 / 24 / 32 characters map to AES-128/192/256; 32 recommended) and then sends ciphertext only. “Save to Bark history” can be turned off (isArchive=0), and “Auto-expiry” removes notifications after a chosen time (ttl).
 - **Android → Android**: install the same APK on the receiver, choose “Receiver” on first launch, and enter the same ntfy server and topic — no separate ntfy client needed. The guide reminds you to enable ntfy on the sender too; the receiver skips SMS and phone permissions.
 - **Carrier call forwarding**: activate / check / cancel, supporting unconditional and no-answer forwarding, with scheduled switching.
   “Cancel” attempts to clear all four forwarding types (unconditional / no answer / busy / unreachable).
@@ -57,23 +62,23 @@ So I built this app: leave the Android spare somewhere with power and a network,
 - **7-step first-run guide**, showing only the current task on each step; the status screen keeps showing “Next step” afterwards.
 - **Hide from recents**: the app disappears from the recent tasks list so a casual “clear all” won't kill it. Reopen from the launcher anytime; the setting persists across restarts.
 - **Full content and links**: received messages and forwarding logs can be opened to read the full text, and links in the body open in the browser. On an Android receiver, tapping a notification jumps straight to the message detail; on iPhone, long notifications open a read-only detail page via Bark (content is decoded locally from the link fragment and never uploaded).
-- **LAN file transfer**: connect both phones to the same Wi‑Fi, open “Transfer” to show a QR code, and scan it from the other phone to send photos, videos and files both ways. iPhone opens a browser page from the camera scan; Android uses “Scan to connect” in AirBridge. You can also enter the address and pairing code manually. Tap a received file to install it with the system installer or open it in the phone's default app. No server is involved; closing transfer invalidates the connection immediately.
-- **AirBridge Desktop**: available for macOS (separate Apple Silicon and Intel builds) and Windows 64-bit. Open the pairing page on your computer to show a QR code, then scan it from the new “Desktop” channel in the Android app; messages arrive on both your main phone and your computer at the same time. The desktop app also has LAN file transfer (scan or enter the address to exchange files with your phone), in-app update check/download/install, a direct link to the open-source repository, and a contact form.
-- **Settings**: in-app update check and download/install with visible progress and signature verification, update history (last three versions), light / dark / follow system, hide from recents, author & license, feature requests.
+- **LAN file transfer**: connect both phones to the same Wi-Fi, open “Transfer” to show a QR code, and scan it from the other phone to send photos, videos and files both ways. iPhone opens a browser page from the camera scan and pairs automatically (**no app needed**); Android uses “Scan to connect” in AirBridge; you can also enter the address and 6-digit pairing code manually. Tap a received file to install it with the system installer or open it in the phone's default app. No server is involved; closing transfer invalidates the connection immediately.
+- **AirBridge Desktop**: available for macOS (separate Apple Silicon and Intel builds) and Windows 64-bit. Open the pairing page on your computer to show a QR code, then scan it from Channels → Desktop in the Android app; messages arrive on both your main phone and your computer at the same time. The desktop app also has LAN file transfer (scan or enter the address to exchange files with your phone), in-app update check/download/install, a direct link to the open-source repository, and a contact form.
+- **Settings**: in-app update check with direct APK download from the official site (visible progress, signature verification, then the system installer), update history (last three versions), dark / light / follow system (dark by default), Minimal mode, hide from recents, author & license, feature requests.
+- **Particle interface**: idle, connected, paused and disconnected are expressed by one set of particles that stay in place and reshape between pages; turn on “Minimal mode” to go back to the original list interface.
 - **Multilingual UI**: Simplified Chinese, English, 日本語, 한국어, Español, Français, Deutsch, Русский and Português; switch anytime in Settings → Appearance → Language.
-- **Liquid glass interface**: low-saturation soft background, translucent frosted glass cards and highlight strokes; blue means enabled, white / light gray means disabled; buttons and cards have clear press feedback; works in light and dark themes.
 - **Choose a role on first launch**: the sender keeps Status / Transfer / Channels / Rules / Logs; the receiver keeps Messages / Transfer / Logs. You can re-run the guide later in Settings → General.
 
 ## Supported channels
 
 | Channel | Best for | Notes |
 |---|---|---|
-| **Bark** | iPhone users, recommended | Free, self-hostable, copies verification codes to clipboard |
-| **Email** | System-level autofill | iOS 17+ shows verification codes above the keyboard |
+| **Bark** | iPhone users, recommended | Free, self-hostable; supports **AES-256-GCM encrypted push**, history toggle and auto-expiry (0.15.17+) |
+| **Desktop** | People who want messages on their computer | Scan to pair AirBridge Desktop; AES-256-GCM encrypted; works alongside your main phone channel |
+| **Email SMTP** | System-level autofill | iOS 17+ shows verification codes above the keyboard |
 | **Feishu / WeCom / DingTalk** | People already using them | Group custom bot webhooks |
 | **Telegram** | People who can access Telegram | Requires a Bot Token and chat id |
 | **ntfy** | Self-hosting or avoiding third-party push | Topic name acts as password — pick an unguessable one; Android receivers use AirBridge's built-in receiver |
-| **Desktop** | People who want messages on their computer | Scan to pair AirBridge Desktop; AES-256-GCM encrypted; works alongside your main phone channel |
 | **Custom Webhook** | Connecting your own service | POST JSON, supports HMAC-SHA256 signing |
 
 Every channel has **step-by-step setup instructions and official documentation links** inside the app — not just an empty form.
@@ -92,17 +97,27 @@ AirBridge now has a desktop app for macOS (separate Apple silicon and Intel buil
 - **In-app updates**: check the latest GitHub release in Settings, read the notes, then download, verify, and install the package inside the app with an automatic restart.
 - **Author & feedback**: open the GitHub repository and issue tracker directly from Settings, or send feature requests / custom app ideas to the author.
 
-<p align="center">
-  <img src="docs/images/desktop-settings.png" width="80%" alt="AirBridge Desktop settings screen">
-</p>
-
 Download from [GitHub Releases](https://github.com/mixsad/AirBridge/releases) (`AirBridge-Desktop-<version>-mac-arm64.zip`, `mac-x64.zip`, or `win-x64.zip`). The macOS archive includes `AirBridge.app` plus an illustrated `安装教程.html` and a text `安装教程.txt`: drag the app into Applications, then allow it once in System Settings → Privacy & Security → Security → Open Anyway. On Windows, if SmartScreen appears, choose "More info → Run anyway".
+
+## Download & upgrade
+
+- **Website**: <https://airbridge.traesite.cn> (Chinese and English pages; APK and desktop downloads live here)
+- **GitHub Releases**: <https://github.com/mixsad/AirBridge/releases>
+- Android APK: current version **0.15.19**, about 21 MB, requires **Android 8.0 or newer**; the sender, the receiver and LAN transfer all use the same APK.
+- Desktop: `mac-arm64` (Apple silicon), `mac-x64` (Intel Macs), `win-x64` (Windows 64-bit).
+
+> **Upgrading from an older version? The previous domain is gone.**
+> Versions 0.15.14 and earlier cannot update in-app: open **https://airbridge.traesite.cn** in your phone browser and install 0.15.19 over the top once (your data stays).
+> Versions 0.15.15 and later can update directly from Settings → Version → Check for updates.
+
+In-app update on 0.15.15+: fetch the latest GitHub Release → tap “Download and install” → the APK is downloaded from the official site → signature verified → system installer opens (the first time you'll be asked to allow “install unknown apps”).
+The desktop app checks for updates under Settings → Version & updates, verifies the package and replaces itself on restart.
 
 ## Quick start
 
 ### 1. Install on the Android phone
 
-Download the APK from [Releases](https://github.com/mixsad/AirBridge/releases), or build it yourself:
+Download the APK from the [website](https://airbridge.traesite.cn) or [Releases](https://github.com/mixsad/AirBridge/releases), or build it yourself:
 
 ```bash
 bash scripts/build.sh        # output: dist/AirBridge-debug.apk
@@ -118,6 +133,7 @@ It takes about 3 minutes and sends a test push to confirm your iPhone receives i
 ### 3. Configure a receiver
 
 - **Bark** (recommended): install Bark from the App Store on the iPhone, open it, and paste the key shown on its home screen into the app.
+  To encrypt verification codes: open Bark home → Push Encryption, choose AES256 + GCM and enter a 32-character random key (e.g. the output of `openssl rand -hex 16`); then put the same key into the “Encryption key” field of AirBridge's Bark channel and save. Leave IV on automatic — it doesn't need to match.
 - **Email**: enable SMTP and get an authorization code; set the recipient to the mailbox signed in on the iPhone.
 
 ### 4. Android as receiver (optional)
@@ -134,10 +150,10 @@ Note: what arrives on the receiver is a notification, not a system SMS.
 
 ### 5. LAN file transfer (optional)
 
-Connect both phones to the same Wi‑Fi to send photos, videos and files to each other:
+Connect both phones to the same Wi-Fi to send photos, videos and files to each other:
 
 1. On one phone, open the “Transfer” tab, tap “Enable LAN transfer”, and a QR code appears (the address and 6-digit pairing code are shown below as well).
-2. Scan from the other phone: on iPhone, the system camera opens a browser page and pairs automatically; on Android, tap “Scan to connect” on the Transfer tab to enter the in-app receiver; you can also open the address in a browser and enter the pairing code.
+2. Scan from the other phone: on iPhone, the system camera opens a browser page and pairs automatically (no app required); on Android, tap “Scan to connect” on the Transfer tab to enter the in-app receiver; you can also open the address in a browser and enter the pairing code.
 3. Pick files on the other phone to upload; they are saved automatically to “Download / AirBridge” on the target phone. After one side shares files with “Choose files” on the Transfer tab, the other side can download them with a tap.
 
 Traffic stays on the LAN and never passes through a server. Stopping “Transfer” on the hosting phone invalidates the address immediately. Keep the browser page in the foreground while transferring.
@@ -171,8 +187,9 @@ Once allowed, forwarding continues with the screen locked. When messages cannot 
 
 Tap the gear at the top right of the status screen to open Settings:
 
-- **Check for updates**: reads the latest GitHub Release and compares versions; when a new version exists, shows the update summary and opens the website download page. If GitHub is unreachable, provides a manual link to the download page.
-- **Appearance**: follow system / light / dark, applied instantly.
+- **Appearance**: dark (default) / light / follow system, applied instantly; “Minimal mode” below returns to the original list interface (restarts the main screen, keeps your data); language (9 languages) sits right after that.
+- **Help**: FAQ, re-run the guide, factory reset.
+- **Version**: current version and package name; “Check for updates” reads the latest GitHub Release, shows the summary in a sheet and “Download and install” (on 0.15.15+ the APK comes from the official site, signature is verified, then the system installer opens); “Changelog” lists the last three versions with a link to GitHub for the full history.
 - **Background**: hide from recents (hide from the recent tasks list to avoid accidental removal).
 - **Author**: GitHub profile, source repository, issue tracker.
 - **License & privacy**: PolyForm Noncommercial 1.0.0 and privacy commitments.
@@ -192,12 +209,12 @@ airbridge/
 │       ├── core/        Rule engine, dedupe, queue
 │       ├── send/        Sending channels (each with its own setup guide)
 │       ├── receive/     Receiver: ntfy WebSocket, local notifications, code copy
-│       ├── update/      Update check: GitHub Release + version comparison
+│       ├── update/      Update check: GitHub Release + version comparison + changelog
 │       ├── feedback/    Feature request feedback: Worker relay + mail fallback
 │       ├── work/        WorkManager fallback tasks
 │       ├── service/     Foreground service, boot receiver
 │       ├── telephony/   Call forwarding
-│       ├── ui/          Interface (settings, theme, language)
+│       ├── ui/          Interface (particle UI / Minimal mode, settings, theme, language)
 │       ├── data/        Room database, settings repository
 │       └── util/        Permissions and system settings jumps
 ├── desktop/             AirBridge Desktop (Electron, macOS / Windows)
@@ -222,8 +239,9 @@ There is no `local.properties`, so nothing needs editing when switching machines
 
 ## Privacy
 
-- Collection, filtering and queueing all happen on the device; **there is no self-hosted server and no account system**.
-- Forwarded content passes through the channel you choose (Bark official server / Feishu / WeCom / DingTalk / Telegram / ntfy / your mailbox). Those third parties can see the content; for sensitive use, self-host Bark or use your own Webhook.
+- Collection, filtering and queueing all happen on the device; **there is no author server and no account system**.
+- Forwarded content passes through the channel you choose (Bark official server / Feishu / WeCom / DingTalk / Telegram / ntfy / your mailbox). Those third parties can normally see the content; with **Bark encrypted push** they only see ciphertext, and you can always self-host Bark or use your own Webhook.
+- LAN file transfer connects directly inside your own Wi-Fi and never touches a server.
 - Channel secrets are stored in plain SharedPreferences on the device. This is a known weakness; encrypted storage is planned.
 - The device is not rooted, the app does not read other apps' data, and it only uses the system's public notification access.
 
