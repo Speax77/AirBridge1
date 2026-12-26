@@ -48,6 +48,7 @@ import com.airbridge.relay.core.MessageQueue
 import com.airbridge.relay.data.ChannelConfig
 import com.airbridge.relay.send.NtfyTopic
 import com.airbridge.relay.send.ParamInput
+import com.airbridge.relay.send.ParamKind
 import com.airbridge.relay.send.SendResult
 import com.airbridge.relay.send.Sender
 import com.airbridge.relay.send.SenderRegistry
@@ -150,7 +151,14 @@ private fun ChannelSheet(
     val initial = remember(revision) { AppGraph.settings.channel(sender.id) }
 
     var enabled by remember { mutableStateOf(initial.enabled || autoEnable) }
-    val values = remember { mutableStateMapOf<String, String>().apply { putAll(initial.params) } }
+    val values = remember {
+        mutableStateMapOf<String, String>().apply {
+            sender.params().forEach { spec ->
+                if (spec.defaultValue.isNotEmpty()) put(spec.key, spec.defaultValue)
+            }
+            putAll(initial.params)
+        }
+    }
     var testing by remember { mutableStateOf(false) }
     var resultOk by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
@@ -243,21 +251,48 @@ private fun ChannelSheet(
                 )
             } else {
                 sender.params().forEach { spec ->
-                    GlassTextField(
-                        value = values[spec.key].orEmpty(),
-                        onValueChange = { raw ->
-                            // 输入过程中不动，保存或测试时才清洗；Topic 这类参数在输入时就挡住非法字符
-                            extractedNote = null
-                            values[spec.key] = when (spec.input) {
-                                ParamInput.TOPIC -> NtfyTopic.filterInput(raw)
-                                null -> raw
+                    if (spec.kind == ParamKind.SWITCH) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(spec.label, style = MaterialTheme.typography.bodyMedium)
+                                if (spec.hint.isNotBlank()) {
+                                    Spacer(Modifier.height(2.dp))
+                                    Text(
+                                        spec.hint,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
                             }
-                        },
-                        label = if (spec.required) spec.label else "${spec.label}（可选）",
-                        hint = spec.hint,
-                        secret = spec.secret
-                    )
-                    Spacer(Modifier.height(10.dp))
+                            Spacer(Modifier.width(12.dp))
+                            val checked = values[spec.key].orEmpty().let { it.isEmpty() || it == "1" }
+                            GlassSwitch(
+                                checked = checked,
+                                onCheckedChange = { values[spec.key] = if (it) "1" else "0" }
+                            )
+                        }
+                        Spacer(Modifier.height(14.dp))
+                    } else {
+                        GlassTextField(
+                            value = values[spec.key].orEmpty(),
+                            onValueChange = { raw ->
+                                // 输入过程中不动，保存或测试时才清洗；Topic 这类参数在输入时就挡住非法字符
+                                extractedNote = null
+                                values[spec.key] = when (spec.input) {
+                                    ParamInput.TOPIC -> NtfyTopic.filterInput(raw)
+                                    ParamInput.NUMBER -> raw.filter { it.isDigit() }.take(9)
+                                    null -> raw
+                                }
+                            },
+                            label = if (spec.required) spec.label else "${spec.label}（可选）",
+                            hint = spec.hint,
+                            secret = spec.secret
+                        )
+                        Spacer(Modifier.height(10.dp))
+                    }
                 }
             }
 

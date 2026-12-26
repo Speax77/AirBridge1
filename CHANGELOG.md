@@ -2,6 +2,16 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 与 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.15.17] - 2026-12-26
+
+### 新增
+
+- Bark 通道支持 AES-GCM 加密推送：在通道里填写加密密钥（16 / 24 / 32 位对应 AES-128 / 192 / 256），发送时把通知内容整体加密成 `ciphertext` 并随请求附带随机 IV，Bark 服务器只能看到密文，iPhone 端用 Bark App 里设置的相同 KEY 本地解密。
+- Bark 通道新增「保存到 Bark 历史记录」开关（关闭后发送 `isArchive=0`）和「自动过期时间」（`ttl`，单位秒），验证码等敏感消息可以不进历史或到期自动移除。
+- 新增文案补齐 8 国语言（en / ja / ko / es / fr / de / ru / pt）。
+
+---
+
 ## [0.15.16] - 2026-12-26
 
 修复链接与网络bug

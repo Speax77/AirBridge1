@@ -1,12 +1,18 @@
 package com.airbridge.relay.send
 
 import android.content.Context
+import android.util.Base64
 import com.airbridge.relay.core.EventType
 import com.airbridge.relay.core.RelayEvent
 import com.airbridge.relay.data.ChannelConfig
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import java.security.SecureRandom
+import javax.crypto.Cipher
+import javax.crypto.spec.GCMParameterSpec
+import javax.crypto.spec.SecretKeySpec
 
 /** Bark：iPhone 上的推送 App，验证码会自动复制到剪贴板。 */
 class BarkSender : Sender {
@@ -17,7 +23,29 @@ class BarkSender : Sender {
 
     override fun params() = listOf(
         ParamSpec("device_key", "Device Key", "Bark App 首页显示的密钥", secret = true),
-        ParamSpec("server", "服务器地址", "默认 https://api.day.app，可填自建地址", required = false)
+        ParamSpec("server", "服务器地址", "默认 https://api.day.app，可填自建地址", required = false),
+        ParamSpec(
+            "encrypt_key",
+            "加密密钥",
+            "在 Bark App 的「推送加密」里设置相同的 KEY，模式选 GCM；推荐 32 位（AES-256），16 或 24 位对应 AES-128 / AES-192。留空则明文发送",
+            required = false,
+            secret = true
+        ),
+        ParamSpec(
+            "isArchive",
+            "保存到 Bark 历史记录",
+            "关闭后通知不进入 Bark 历史记录，验证码等敏感消息更干净",
+            required = false,
+            kind = ParamKind.SWITCH,
+            defaultValue = "1"
+        ),
+        ParamSpec(
+            "ttl",
+            "自动过期时间",
+            "单位秒，例如填 300 表示 5 分钟后自动从 Bark 历史移除；需要开启历史记录",
+            required = false,
+            input = ParamInput.NUMBER
+        )
     )
 
     override fun guide() = listOf(
@@ -28,11 +56,13 @@ class BarkSender : Sender {
             "想自己搭推送服务器的话，把 bark-server 的 https 地址填到「服务器地址」。",
             "Bark 的 GitHub",
             "https://github.com/Finb/Bark"
-        )
+        ),
+        GuideStep("想加密发送：在 Bark App 首页点开「推送加密」，算法选 AES256、模式选 GCM，KEY 填 32 位字符并与下面的加密密钥一致，IV 保持自动生成即可。")
     )
 
     override fun tip() = "验证码会自动复制到剪贴板，不用额外设置。" +
-        "粘贴整条推送地址也可以，App 会自动取出中间的 Key。"
+        "粘贴整条推送地址也可以，App 会自动取出中间的 Key。" +
+        "填了加密密钥后只发送密文，Bark 服务器看不到内容；关闭历史记录或设置过期时间后，验证码不会长期留在 Bark 历史里。"
 
     override fun normalize(paramKey: String, value: String): String = when (paramKey) {
         "device_key" -> extractKey(value)
@@ -48,19 +78,56 @@ class BarkSender : Sender {
         val body = withImageMarker(safeBody(event.body), event.liveImage() != null)
         val urgent = event.code != null || event.type == EventType.CALL || event.type == EventType.MISSED_CALL
 
-        fun buildPayload(bodyText: String, viewerUrl: String?): String = buildJsonObject {
-            put("device_key", key)
+        val encryptRaw = config.params["encrypt_key"].orEmpty().trim()
+        val encryptBytes = encryptRaw.toByteArray(Charsets.UTF_8)
+        if (encryptRaw.isNotEmpty() && encryptBytes.size !in intArrayOf(16, 24, 32)) {
+            return SendResult.Err("加密密钥需要 16、24 或 32 个字符")
+        }
+        val encrypted = encryptRaw.isNotEmpty()
+        val archive = config.params["isArchive"].orEmpty().trim() != "0"
+        val ttlRaw = config.params["ttl"].orEmpty().trim()
+        val ttlSeconds = ttlRaw.toLongOrNull()
+        if (ttlRaw.isNotEmpty() && (ttlSeconds == null || ttlSeconds <= 0)) {
+            return SendResult.Err("自动过期时间需要填写大于 0 的秒数")
+        }
+
+        fun content(bodyText: String, viewerUrl: String?): JsonObject = buildJsonObject {
             put("title", title)
             put("body", bodyText)
             put("group", "airbridge-${event.type.wire}")
             put("level", if (urgent) "timeSensitive" else "active")
-            put("isArchive", "1")
+            put("isArchive", if (archive) "1" else "0")
+            ttlSeconds?.let { put("ttl", it.toString()) }
             event.code?.let {
                 put("automaticallyCopy", "1")
                 put("copy", it)
             }
             viewerUrl?.let { put("url", it) }
-        }.toString()
+        }
+
+        fun encode(obj: JsonObject): String {
+            if (!encrypted) {
+                return buildJsonObject {
+                    put("device_key", key)
+                    obj.forEach { (name, value) -> put(name, value) }
+                }.toString()
+            }
+            // Bark 官方加密协议：JSON 正文整体用 AES-GCM 加密，ciphertext 为 base64(密文 + 16 字节 tag)，
+            // iv 随请求单独传（12 位 ASCII），Bark App 本地用用户配置的相同 KEY 解密。
+            val iv = randomIv()
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(
+                Cipher.ENCRYPT_MODE,
+                SecretKeySpec(encryptBytes, "AES"),
+                GCMParameterSpec(GCM_TAG_BITS, iv.toByteArray(Charsets.UTF_8))
+            )
+            val ciphertext = cipher.doFinal(obj.toString().toByteArray(Charsets.UTF_8))
+            return buildJsonObject {
+                put("device_key", key)
+                put("ciphertext", Base64.encodeToString(ciphertext, Base64.NO_WRAP))
+                put("iv", iv)
+            }.toString()
+        }
 
         // 长内容：通知里只放短预览，完整正文放进官网静态详情页的 URL 片段，点通知即可查看
         val viewerUrl = if (NotificationViewer.isLongBody(body)) {
@@ -68,14 +135,19 @@ class BarkSender : Sender {
         } else {
             null
         }
-        val viewerPayload = viewerUrl?.let {
-            buildPayload(NotificationViewer.preview(body), it)
+        val viewerContent = viewerUrl?.let { viewer ->
+            content(NotificationViewer.preview(body), viewer)
         }
-        val payload = if (viewerPayload != null && viewerPayload.toByteArray(Charsets.UTF_8).size <= MAX_VIEWER_PAYLOAD_BYTES) {
-            viewerPayload
+        val payload = if (viewerContent != null) {
+            val candidate = encode(viewerContent)
+            if (candidate.toByteArray(Charsets.UTF_8).size <= MAX_VIEWER_PAYLOAD_BYTES) {
+                candidate
+            } else {
+                // 极长内容压缩后仍超出 APNs 预算时退回原样发送，保持旧行为
+                encode(content(body, null))
+            }
         } else {
-            // 极长内容压缩后仍超出 APNs 预算时退回原样发送，保持旧行为
-            buildPayload(body, null)
+            encode(content(body, null))
         }
 
         val result = Http.postJson("$base/push", payload)
@@ -90,6 +162,18 @@ class BarkSender : Sender {
 
         /** 给 Bark / APNs 的其余字段留出余量，避免总 payload 超过 APNs 的 4KB 上限。 */
         private const val MAX_VIEWER_PAYLOAD_BYTES = 3200
+        private const val GCM_TAG_BITS = 128
+        private const val IV_LENGTH = 12
+        private const val IV_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
+        private val ivRandom = SecureRandom()
+
+        private fun randomIv(): String {
+            val builder = StringBuilder(IV_LENGTH)
+            repeat(IV_LENGTH) {
+                builder.append(IV_ALPHABET[ivRandom.nextInt(IV_ALPHABET.length)])
+            }
+            return builder.toString()
+        }
 
         /**
          * 用户很可能粘贴整条推送地址（https://api.day.app/KEY/标题/内容?参数），
