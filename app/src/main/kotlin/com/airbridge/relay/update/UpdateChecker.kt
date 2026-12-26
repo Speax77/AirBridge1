@@ -96,13 +96,17 @@ object UpdateChecker {
         return result.joinToString("\n").trim().ifBlank { notes.trim() }
     }
 
+    private val URL_PATTERN = Regex("https?://[^\\s，。；;、）)]+")
+
     private fun condenseBullet(text: String): String {
         val plain = text
             .replace(Regex("\\*\\*(.+?)\\*\\*"), "$1")
             .replace("`", "")
-            .replace(Regex("\\[([^\\]]+)]\\([^)]+\\)"), "$1")
+            .replace(Regex("\\[([^\\]]+)]\\(([^)]+)\\)"), "$1 $2")
             .replace(Regex("\\s+"), " ")
             .trim()
+        // 含网址的要点不压缩、不按冒号截断，保证域名和路径完整显示
+        if (URL_PATTERN.containsMatchIn(plain)) return plain
         // 带「小标题：说明」的要点，手机端只留小标题就够短了
         val colon = plain.indexOf('：').takeIf { it in 2..24 }
         val sentence = plain.split('。', '；', ';').firstOrNull()?.trim().orEmpty().ifBlank { plain }

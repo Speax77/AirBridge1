@@ -1,28 +1,26 @@
 package com.airbridge.relay.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.material.icons.rounded.Bolt
-import androidx.compose.material.icons.rounded.Campaign
-import androidx.compose.material.icons.rounded.Chat
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Computer
 import androidx.compose.material.icons.rounded.Groups
@@ -30,7 +28,6 @@ import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Mail
 import androidx.compose.material.icons.rounded.Notifications
-import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -46,10 +43,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.airbridge.relay.core.AppGraph
@@ -68,43 +64,39 @@ fun ChannelsScreen(revision: Long) {
     var editing by remember { mutableStateOf<Sender?>(null) }
     var autoEnable by remember { mutableStateOf(false) }
 
-    LazyColumn(
+    SignalList(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 22.dp, end = 22.dp, top = 10.dp, bottom = 32.dp)
+        bottom = 14.dp
     ) {
-        item { PageHeader("通道") }
+        val all = SenderRegistry.all()
+        val active = SenderRegistry.enabled(AppGraph.settings)
+        val direct = listOf("bark", "ntfy", "desktop")
+        val sorted = all.sortedBy { direct.indexOf(it.id).let { n -> if (n == -1) 10 else n } }
         item {
-            Spacer(Modifier.height(6.dp))
-            Text(
-                "可以同时启用多个通道：例如主力机和电脑端会同时收到。",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        item {
+            PageHeader("通道") {
+                Text("${active.size}  /  ${all.size}", style = MaterialTheme.typography.labelMedium, color = mutedTextColor())
+            }
             Spacer(Modifier.height(20.dp))
-            val senders = SenderRegistry.all()
-            GlassCard(padding = PaddingValues(horizontal = 16.dp, vertical = 4.dp)) {
-                senders.forEachIndexed { index, sender ->
+        }
+        val groups = listOf(
+            "设备" to sorted.filter { it.id in direct },
+            "其他通道" to sorted.filter { it.id !in direct }
+        )
+        groups.forEach { (label, senders) ->
+            item {
+                SectionCaption(label, Modifier.padding(top = 10.dp, bottom = 6.dp))
+            }
+            senders.forEach { sender ->
+                item(key = sender.id) {
                     val config = remember(revision) { AppGraph.settings.channel(sender.id) }
-                    ChannelRow(
-                        sender = sender,
-                        config = config,
-                        onClick = {
-                            autoEnable = false
+                    ChannelRow(sender, config, onClick = { autoEnable = false; editing = sender }, onToggle = { on ->
+                        if (on) {
+                            autoEnable = true
                             editing = sender
-                        },
-                        onToggle = { on ->
-                            if (on) {
-                                // 未启用的通道点右侧开关：直接进配置页，并预先打开启用开关
-                                autoEnable = true
-                                editing = sender
-                            } else {
-                                AppGraph.settings.updateChannel(config.copy(enabled = false))
-                            }
+                        } else {
+                            AppGraph.settings.updateChannel(config.copy(enabled = false))
                         }
-                    )
-                    if (index < senders.lastIndex) Hairline(start = 33.dp)
+                    })
                 }
             }
         }
@@ -123,17 +115,18 @@ private fun ChannelRow(
     onClick: () -> Unit,
     onToggle: (Boolean) -> Unit
 ) {
-    SurfaceRow(onClick = onClick) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 63.dp).rowPress(onClick = onClick),
+        verticalAlignment = Alignment.CenterVertically) {
         Icon(
             senderIcon(sender.id),
             contentDescription = null,
-            tint = if (config.enabled) accentColor() else mutedTextColor(),
-            modifier = Modifier.size(20.dp)
+            tint = if (config.enabled) accentColor() else MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.size(22.dp)
         )
-        Spacer(Modifier.width(13.dp))
+        Spacer(Modifier.width(18.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(sender.displayName, style = MaterialTheme.typography.bodyLarge)
+                Text(sender.displayName, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
                 if (sender.isEncrypted(config)) {
                     Spacer(Modifier.width(5.dp))
                     Icon(
@@ -144,15 +137,14 @@ private fun ChannelRow(
                     )
                 }
             }
-            Text(
-                when {
+            if (config.enabled || sender.isConfigured(config)) {
+                Text(when {
+                    !sender.isConfigured(config) -> "未配置"
                     config.enabled -> "已启用"
-                    sender.isConfigured(config) -> "已关闭"
-                    else -> "未配置"
-                },
-                style = MaterialTheme.typography.bodySmall,
-                color = mutedTextColor()
-            )
+                    else -> "已关闭"
+                }, style = MaterialTheme.typography.bodySmall,
+                    color = if (config.enabled && !sender.isConfigured(config)) SystemOrange else mutedTextColor())
+            }
         }
         GlassSwitch(checked = config.enabled, onCheckedChange = onToggle)
     }
@@ -207,15 +199,17 @@ private fun ChannelSheet(
 
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
+        scrimColor = androidx.compose.ui.graphics.Color.Black.copy(alpha = .23f),
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = sheetColor(),
         shape = SheetShape,
-        dragHandle = { BottomSheetDefaults.DragHandle() }
+        dragHandle = { SheetHandle() }
     ) {
         Column(
-            Modifier
+            signalSheetModifier()
                 .fillMaxWidth()
+                .imePadding()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 24.dp)
                 .padding(bottom = 36.dp)
@@ -241,27 +235,9 @@ private fun ChannelSheet(
                 }
             }
 
-            if (guide.isNotEmpty()) {
-                Spacer(Modifier.height(18.dp))
-                Column(Modifier.revealOnEnter(1)) {
-                    Text("怎么配置", style = MaterialTheme.typography.titleSmall)
-                    Spacer(Modifier.height(6.dp))
-                    guide.forEachIndexed { index, step -> GuideStepRow(index + 1, step) }
-                    tip?.let {
-                        Spacer(Modifier.height(10.dp))
-                        TipRow(it)
-                    }
-                }
-            }
-
-            Spacer(Modifier.height(18.dp))
-            Text(
-                if (sender.id == "desktop") "配对电脑" else "填到这里",
-                style = MaterialTheme.typography.titleSmall,
-                modifier = Modifier.revealOnEnter(2)
-            )
-            Spacer(Modifier.height(8.dp))
-
+            Spacer(Modifier.height(12.dp))
+            if (guide.isNotEmpty()) HelpSteps("怎么配置", guide, tip)
+            Spacer(Modifier.height(12.dp))
             if (sender.id == "desktop") {
                 DesktopPairingCard(
                     params = values.toMap(),
@@ -387,15 +363,15 @@ private fun ChannelSheet(
 }
 
 private fun senderIcon(id: String): ImageVector = when (id) {
-    "bark" -> Icons.Rounded.Notifications
-    "feishu" -> Icons.Rounded.Chat
-    "wecom" -> Icons.Rounded.Groups
-    "dingtalk" -> Icons.Rounded.Campaign
+    "bark" -> Icons.Outlined.Notifications
+    "feishu" -> Icons.Outlined.Forum
+    "wecom" -> Icons.Outlined.Groups
+    "dingtalk" -> Icons.Outlined.FlashOn
     "telegram" -> Icons.AutoMirrored.Rounded.Send
-    "ntfy" -> Icons.Rounded.Campaign
-    "desktop" -> Icons.Rounded.Computer
-    "email" -> Icons.Rounded.Mail
-    else -> Icons.Rounded.Link
+    "ntfy" -> Icons.Outlined.Sensors
+    "desktop" -> Icons.Outlined.Computer
+    "email" -> Icons.Outlined.Mail
+    else -> Icons.Outlined.Link
 }
 
 /** 开关型参数：沿用输入框的标签 + 玻璃底样式，左边显示开关状态，右侧是开关。 */
@@ -420,21 +396,7 @@ private fun ParamSwitchField(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(shape)
-                .background(fillColor().copy(alpha = if (dark) 0.80f else 0.55f), shape)
-                .background(
-                    Brush.verticalGradient(
-                        listOf(
-                            Color.White.copy(alpha = if (dark) 0.06f else 0.45f),
-                            Color.Transparent
-                        )
-                    ),
-                    shape
-                )
-                .border(
-                    1.dp,
-                    if (dark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.06f),
-                    shape
-                )
+                .background(fillColor(), shape)
                 .padding(start = 14.dp, end = 8.dp, top = 4.dp, bottom = 4.dp)
         ) {
             Text(

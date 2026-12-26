@@ -14,7 +14,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -27,10 +26,8 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -40,9 +37,7 @@ import androidx.compose.material.icons.rounded.CallEnd
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Inbox
 import androidx.compose.material.icons.rounded.Notifications
-import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Sms
-import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -54,6 +49,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -84,12 +80,12 @@ import com.airbridge.relay.send.GuideStep
 import com.airbridge.relay.service.RelayService
 import com.airbridge.relay.util.ImageStore
 import com.airbridge.relay.util.Perms
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /**
  * 接收端：把一台安卓手机变成 AirBridge 的「收件箱」。
@@ -101,8 +97,7 @@ import java.util.Locale
 fun ReceiverScreen(
     revision: Long,
     focusReceivedId: Long? = null,
-    onFocusConsumed: () -> Unit = {},
-    onOpenSettings: () -> Unit = {}
+    onFocusConsumed: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
@@ -118,6 +113,7 @@ fun ReceiverScreen(
     var topic by remember(config) { mutableStateOf(config.topic) }
     var token by remember(config) { mutableStateOf(config.token) }
     var copiedId by remember { mutableLongStateOf(0L) }
+    var expanded by rememberSaveable { mutableStateOf(config.topic.isBlank()) }
     var showGuide by remember { mutableStateOf(false) }
     var detail by remember { mutableStateOf<ReceivedEntity?>(null) }
     var saveNotice by remember { mutableStateOf("") }
@@ -176,6 +172,7 @@ fun ReceiverScreen(
         keyboard?.hide()
         val next = ReceiverConfig(enabled, server, topic, token).normalized()
         if (next.enabled && next.topic.isBlank()) {
+            expanded = true
             saveNoticeOk = false
             saveNotice = "请先填写 Topic"
             Toast.makeText(context.applicationContext, saveNotice, Toast.LENGTH_SHORT).show()
@@ -219,6 +216,7 @@ fun ReceiverScreen(
         when (state) {
             is NtfyReceiver.State.Connected -> {
                 if (saveNotice != "已连接") {
+                    expanded = false
                     saveNotice = "已连接"
                     saveNoticeOk = true
                 }
@@ -275,52 +273,25 @@ fun ReceiverScreen(
     val failure = (state as? NtfyReceiver.State.Failed)?.message
 
     Box(Modifier.fillMaxSize()) {
-    LazyColumn(
+    SignalList(
         modifier = Modifier
             .fillMaxSize()
-            .imePadding(),
-        contentPadding = PaddingValues(start = 22.dp, end = 22.dp, top = 10.dp, bottom = 32.dp)
+            .imePadding()
     ) {
         item {
-            PageHeader("接收") {
-                Box(
-                    Modifier
-                        .size(48.dp)
-                        .clip(CircleShape)
-                        .pressFade { onOpenSettings() },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        Icons.Rounded.Settings,
-                        contentDescription = "设置",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
-            }
-        }
-
-        item {
-            Spacer(Modifier.height(20.dp))
-            Row(
-                Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                SignalBeacon(
-                    active = connected && config.enabled,
-                    tint = statusColor(config, state),
-                    size = 50.dp
-                )
-                Spacer(Modifier.width(14.dp))
+            Spacer(Modifier.height(10.dp))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                StatusDot(statusColor(config, state), pulsing = connected, size = 8.dp)
+                Spacer(Modifier.width(13.dp))
                 Column(Modifier.weight(1f)) {
                     Text(statusTitle(config, state), style = MaterialTheme.typography.headlineSmall)
                     Spacer(Modifier.height(2.dp))
                     Text(
                         when {
                             !config.enabled -> "订阅 ntfy 主题，把转来的消息弹成本地通知"
-                            config.topic.isBlank() -> "填好服务器和主题，再点保存并连接"
+                            config.topic.isBlank() -> "请先填写 Topic"
                             failure != null -> "连接失败：$failure"
-                            else -> "服务器 ${config.server}，主题 ${config.topic}"
+                            else -> config.server.removePrefix("https://")
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -386,66 +357,57 @@ fun ReceiverScreen(
         }
 
         item {
-            Spacer(Modifier.height(24.dp))
-            GlassCard {
-                Row(
-                    Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        "连接设置",
-                        style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.weight(1f)
+            Spacer(Modifier.height(18.dp))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) {
+                    Disclosure("连接设置", expanded) { expanded = !expanded }
+                }
+                Spacer(Modifier.width(16.dp))
+                Text("怎么搭", style = MaterialTheme.typography.labelMedium, color = accentColor(),
+                    modifier = Modifier.pressFade { showGuide = true }.padding(vertical = 14.dp))
+            }
+            AnimatedVisibility(expanded) {
+                Column(Modifier.fillMaxWidth()) {
+                    GlassTextField(
+                        value = server,
+                        onValueChange = {
+                            server = it
+                            saveNotice = ""
+                        },
+                        label = "服务器地址",
+                        hint = "留空默认填写 https://ntfy.sh"
                     )
-                    Text(
-                        "怎么搭",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier
-                            .bounceClick { showGuide = true }
-                            .padding(horizontal = 8.dp, vertical = 6.dp)
+                    Spacer(Modifier.height(10.dp))
+                    GlassTextField(
+                        value = topic,
+                        onValueChange = {
+                            topic = com.airbridge.relay.send.NtfyTopic.filterInput(it)
+                            saveNotice = ""
+                        },
+                        label = "Topic",
+                        hint = "只支持字母、数字、- 和 _，比如 my-airbridge-7x9k2"
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    GlassTextField(
+                        value = token,
+                        onValueChange = {
+                            token = it
+                            saveNotice = ""
+                        },
+                        label = "Access Token（可选）",
+                        hint = "私有主题才需要",
+                        secret = true
+                    )
+
+                    Spacer(Modifier.height(16.dp))
+                    GlassButton(
+                        text = "保存并连接",
+                        onClick = { persist(enabled = true) },
+                        modifier = Modifier.fillMaxWidth()
                     )
                 }
-                Spacer(Modifier.height(12.dp))
-
-                GlassTextField(
-                    value = server,
-                    onValueChange = {
-                        server = it
-                        saveNotice = ""
-                    },
-                    label = "服务器地址",
-                    hint = "留空默认填写 https://ntfy.sh"
-                )
-                Spacer(Modifier.height(10.dp))
-                GlassTextField(
-                    value = topic,
-                    onValueChange = {
-                        topic = com.airbridge.relay.send.NtfyTopic.filterInput(it)
-                        saveNotice = ""
-                    },
-                    label = "Topic",
-                    hint = "和发送端填同一个，只支持字母、数字、- 和 _，比如 my-airbridge-7x9k2"
-                )
-                Spacer(Modifier.height(10.dp))
-                GlassTextField(
-                    value = token,
-                    onValueChange = {
-                        token = it
-                        saveNotice = ""
-                    },
-                    label = "Access Token（可选）",
-                    hint = "私有主题才需要",
-                    secret = true
-                )
-
-                Spacer(Modifier.height(16.dp))
-                GlassButton(
-                    text = "保存并连接",
-                    onClick = { persist(enabled = true) },
-                    modifier = Modifier.fillMaxWidth()
-                )
-                if (saveNotice.isNotBlank()) {
+            }
+            if (saveNotice.isNotBlank()) {
                     Spacer(Modifier.height(10.dp))
                     Text(
                         saveNotice,
@@ -457,11 +419,10 @@ fun ReceiverScreen(
                         }
                     )
                 }
-            }
         }
 
         item {
-            Spacer(Modifier.height(28.dp))
+            Spacer(Modifier.height(20.dp))
             Row(
                 Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
@@ -609,13 +570,14 @@ fun ReceiverScreen(
 @Composable
 private fun ReceiverGuideSheet(onDismiss: () -> Unit) {
     ModalBottomSheet(
+        scrimColor = androidx.compose.ui.graphics.Color.Black.copy(alpha = .23f),
         onDismissRequest = onDismiss,
         containerColor = sheetColor(),
         shape = SheetShape,
-        dragHandle = { BottomSheetDefaults.DragHandle() }
+        dragHandle = { SheetHandle() }
     ) {
         Column(
-            Modifier
+            signalSheetModifier()
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 24.dp)
@@ -804,8 +766,9 @@ private fun statusTitle(config: ReceiverConfig, state: NtfyReceiver.State): Stri
     else -> "等待连接"
 }
 
+@Composable
 private fun statusColor(config: ReceiverConfig, state: NtfyReceiver.State): Color = when {
-    !config.enabled -> SystemOrange
+    !config.enabled -> mutedTextColor()
     config.topic.isBlank() -> SystemOrange
     state is NtfyReceiver.State.Connected -> SystemGreen
     state is NtfyReceiver.State.Connecting -> SystemOrange

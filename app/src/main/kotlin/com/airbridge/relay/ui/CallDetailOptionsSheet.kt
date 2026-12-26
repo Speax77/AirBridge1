@@ -7,7 +7,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -30,7 +29,6 @@ import androidx.compose.material.icons.rounded.PhoneForwarded
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Timer
-import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -41,7 +39,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -65,14 +62,15 @@ fun CallDetailOptionsSheet(revision: Long, onDismiss: () -> Unit) {
     }
 
     ModalBottomSheet(
+        scrimColor = androidx.compose.ui.graphics.Color.Black.copy(alpha = .23f),
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = sheetColor(),
         shape = SheetShape,
-        dragHandle = { BottomSheetDefaults.DragHandle() }
+        dragHandle = { SheetHandle() }
     ) {
         Column(
-            Modifier
+            signalSheetModifier()
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 24.dp)
@@ -258,17 +256,7 @@ private fun CallNotificationPreview(
         modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(fillColor().copy(alpha = if (dark) 0.72f else 0.55f), shape)
-            .background(
-                androidx.compose.ui.graphics.Brush.verticalGradient(
-                    listOf(
-                        Color.White.copy(alpha = if (dark) 0.08f else 0.55f),
-                        Color.Transparent
-                    )
-                ),
-                shape
-            )
-            .border(1.dp, Color.White.copy(alpha = if (dark) 0.12f else 0.85f), shape)
+            .background(fillColor())
             .padding(horizontal = 16.dp, vertical = 14.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {

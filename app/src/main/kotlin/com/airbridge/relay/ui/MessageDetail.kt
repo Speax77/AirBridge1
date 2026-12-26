@@ -2,7 +2,6 @@ package com.airbridge.relay.ui
 
 import android.widget.Toast
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -29,7 +28,6 @@ import androidx.compose.material.icons.rounded.PhoneForwarded
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Sms
 import androidx.compose.material.icons.rounded.Timer
-import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -43,7 +41,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -65,11 +62,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.airbridge.relay.core.EventType
 import com.airbridge.relay.util.TextLinks
-import kotlinx.coroutines.delay
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlinx.coroutines.delay
 
 /** 完整消息详情：来电展示为结构化的来电卡片，短信和通知展示全文、验证码与复制。 */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -102,13 +99,14 @@ fun MessageDetailSheet(
     val tint = detailTint(type)
 
     ModalBottomSheet(
+        scrimColor = androidx.compose.ui.graphics.Color.Black.copy(alpha = .23f),
         onDismissRequest = onDismiss,
         containerColor = sheetColor(),
         shape = SheetShape,
-        dragHandle = { BottomSheetDefaults.DragHandle() }
+        dragHandle = { SheetHandle() }
     ) {
         Column(
-            Modifier
+            signalSheetModifier()
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 22.dp)
@@ -337,29 +335,15 @@ private fun CallInfoRow(icon: ImageVector, label: String, value: String) {
     }
 }
 
-/** 柔和的玻璃信息面板，用来承载正文和来电字段。 */
+/** 正文和来电字段沿用弹层的内容边距。 */
 @Composable
 private fun DetailPanel(
     modifier: Modifier = Modifier,
     padding: PaddingValues = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val dark = isAppDark()
-    val shape = RoundedCornerShape(20.dp)
     Column(
-        modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .background(
-                Brush.verticalGradient(
-                    listOf(
-                        Color.White.copy(alpha = if (dark) 0.08f else 0.92f),
-                        fillColor().copy(alpha = if (dark) 0.72f else 0.50f)
-                    )
-                )
-            )
-            .border(1.dp, Color.White.copy(alpha = if (dark) 0.10f else 0.85f), shape)
-            .padding(padding),
+        modifier.fillMaxWidth().padding(top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding()),
         content = content
     )
 }

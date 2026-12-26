@@ -17,7 +17,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.History
-import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -46,14 +45,15 @@ fun ChangelogHistorySheet(onDismiss: () -> Unit) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     ModalBottomSheet(
+        scrimColor = androidx.compose.ui.graphics.Color.Black.copy(alpha = .23f),
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = sheetColor(),
         shape = SheetShape,
-        dragHandle = { BottomSheetDefaults.DragHandle() }
+        dragHandle = { SheetHandle() }
     ) {
         Column(
-            Modifier
+            signalSheetModifier()
                 .fillMaxWidth()
                 .fillMaxHeight(0.86f)
                 .padding(horizontal = 24.dp)

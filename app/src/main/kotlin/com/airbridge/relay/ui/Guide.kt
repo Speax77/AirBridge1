@@ -1,5 +1,7 @@
 package com.airbridge.relay.ui
 
+import androidx.compose.runtime.MutableState
+
 import android.Manifest
 import android.content.ClipboardManager
 import android.content.Context
@@ -9,7 +11,6 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -19,13 +20,13 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -33,33 +34,26 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.Send
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.BatteryChargingFull
+import androidx.compose.material.icons.outlined.NorthEast
+import androidx.compose.material.icons.outlined.RadioButtonUnchecked
+import androidx.compose.material.icons.outlined.SouthWest
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.CallEnd
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ExpandMore
-import androidx.compose.material.icons.rounded.Inbox
-import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Language
-import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.OpenInNew
-import androidx.compose.material.icons.rounded.PhoneAndroid
-import androidx.compose.material.icons.rounded.PhoneIphone
 import androidx.compose.material.icons.rounded.Shield
-import androidx.compose.material.icons.rounded.Sms
-import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -75,32 +69,30 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.draw.scale
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.airbridge.relay.core.AppGraph
-import com.airbridge.relay.i18n.AppLanguage
-import com.airbridge.relay.service.RelayService
 import com.airbridge.relay.core.Relay
 import com.airbridge.relay.data.CallForwardConfig
 import com.airbridge.relay.data.ChannelConfig
+import com.airbridge.relay.i18n.AppLanguage
 import com.airbridge.relay.send.BarkSender
 import com.airbridge.relay.send.GuideStep
 import com.airbridge.relay.send.NtfySender
 import com.airbridge.relay.send.NtfyTopic
 import com.airbridge.relay.send.SendResult
 import com.airbridge.relay.send.SenderRegistry
+import com.airbridge.relay.service.RelayService
 import com.airbridge.relay.telephony.CallForwardingManager
 import com.airbridge.relay.util.DeviceOem
 import com.airbridge.relay.util.Perms
@@ -111,7 +103,7 @@ import kotlinx.coroutines.launch
 /* ---------- 状态模型 ---------- */
 
 /** 这台手机在首次引导里选定的角色；之后只能从设置「重走引导」重新选择。 */
-private enum class DeviceRole { SENDER, RECEIVER }
+internal enum class DeviceRole { SENDER, RECEIVER }
 
 /** 发送端在引导里选择的接收端平台：决定推送通道和呼叫转移展示哪一套步骤，步骤数不变。 */
 private enum class ReceiverPlatform { IPHONE, ANDROID }
@@ -187,8 +179,29 @@ fun rememberSetupState(snapshot: Perms.Snapshot, revision: Long): SetupState =
 
 /* ---------- 引导页 ---------- */
 
+internal class GuideNavigation(
+    val step: MutableState<SetupStep>,
+    val role: MutableState<DeviceRole?>,
+    val intro: MutableState<Boolean>,
+    val language: MutableState<Boolean>
+) {
+    fun back() {
+        if (intro.value) intro.value = false
+        else step.value = SetupStep.entries[(step.value.ordinal - 1).coerceAtLeast(0)]
+    }
+}
+
 @Composable
-fun GuideScreen(onFinish: () -> Unit) {
+internal fun rememberGuideNavigation(): GuideNavigation {
+    val step = rememberSaveable { mutableStateOf(SetupStep.WELCOME) }
+    val role = rememberSaveable { mutableStateOf<DeviceRole?>(null) }
+    val intro = rememberSaveable { mutableStateOf(false) }
+    val language = rememberSaveable { mutableStateOf(false) }
+    return remember { GuideNavigation(step, role, intro, language) }
+}
+
+@Composable
+internal fun GuideScreen(nav: GuideNavigation, onFinish: () -> Unit) {
     val context = LocalContext.current
     val revision = AppGraph.settings.revision.collectAsStateWithLifecycle().value
     val resumeTick = rememberResumeTick()
@@ -196,8 +209,8 @@ fun GuideScreen(onFinish: () -> Unit) {
     val state = rememberSetupState(revision, resumeTick + permissionTick)
 
     val steps = SetupStep.entries
-    var step by rememberSaveable { mutableStateOf(SetupStep.WELCOME) }
-    var role by rememberSaveable { mutableStateOf<DeviceRole?>(null) }
+    var step by nav.step
+    var role by nav.role
     var receiverPlatform by rememberSaveable {
         mutableStateOf(
             when (AppGraph.settings.receiverPlatform) {
@@ -208,8 +221,8 @@ fun GuideScreen(onFinish: () -> Unit) {
         )
     }
     // 接收端在进入主界面之前先看一页发送端 ntfy 的简短说明
-    var receiverIntro by rememberSaveable { mutableStateOf(false) }
-    var showLanguage by rememberSaveable { mutableStateOf(false) }
+    var receiverIntro by nav.intro
+    var showLanguage by nav.language
     val language = AppLanguage.current
     val index = steps.indexOf(step)
 
@@ -219,28 +232,19 @@ fun GuideScreen(onFinish: () -> Unit) {
     // 权限弹窗的按钮在屏幕底部，和向导底部按钮几乎重合。连点"允许"时，
     // 弹窗切换的空隙里点击会落到我们的按钮上，所以这段时间一律不响应。
     var permissionInFlight by remember { mutableStateOf(false) }
+    // 使用单调时间防连点，无需等待重组来重新启动冷却任务。
     var guardUntil by remember { mutableLongStateOf(0L) }
-
-    // 每次前进后按钮冷却一小段时间并置灰：防止连点一口气走完，
-    // 也让用户看得出现在还不能点。
-    var cooling by remember { mutableStateOf(false) }
-    LaunchedEffect(cooling) {
-        if (cooling) {
-            delay(ADVANCE_COOLDOWN_MILLIS)
-            cooling = false
-        }
-    }
 
     val launcher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) {
         permissionTick++
         permissionInFlight = false
-        guardUntil = System.currentTimeMillis() + PERMISSION_COOLDOWN_MILLIS
+        guardUntil = android.os.SystemClock.elapsedRealtime() + PERMISSION_COOLDOWN_MILLIS
     }
 
     fun requestPermissions() {
-        if (permissionInFlight || System.currentTimeMillis() < guardUntil) return
+        if (permissionInFlight || android.os.SystemClock.elapsedRealtime() < guardUntil) return
         permissionInFlight = true
         launcher.launch(ALL_PERMISSIONS)
     }
@@ -255,11 +259,9 @@ fun GuideScreen(onFinish: () -> Unit) {
     }
 
     fun advance() {
-        if (permissionInFlight || cooling || System.currentTimeMillis() < guardUntil) return
+        if (permissionInFlight || android.os.SystemClock.elapsedRealtime() < guardUntil) return
         if (receiverIntro) {
-            if (cooling) return
-            guardUntil = System.currentTimeMillis() + ADVANCE_COOLDOWN_MILLIS
-            cooling = true
+            guardUntil = android.os.SystemClock.elapsedRealtime() + ADVANCE_COOLDOWN_MILLIS
             finishAsReceiver()
             return
         }
@@ -267,8 +269,7 @@ fun GuideScreen(onFinish: () -> Unit) {
             when (role) {
                 null -> return
                 DeviceRole.RECEIVER -> {
-                    guardUntil = System.currentTimeMillis() + ADVANCE_COOLDOWN_MILLIS
-                    cooling = true
+                    guardUntil = android.os.SystemClock.elapsedRealtime() + ADVANCE_COOLDOWN_MILLIS
                     receiverIntro = true
                     return
                 }
@@ -285,115 +286,96 @@ fun GuideScreen(onFinish: () -> Unit) {
                 }
             }
         }
-        guardUntil = System.currentTimeMillis() + ADVANCE_COOLDOWN_MILLIS
-        cooling = true
+        guardUntil = android.os.SystemClock.elapsedRealtime() + ADVANCE_COOLDOWN_MILLIS
         // 用调用时的当前步骤算下一步，不依赖组合时算出来的序号
         val nextIndex = steps.indexOf(step) + 1
         if (nextIndex < steps.size) step = steps[nextIndex] else onFinish()
     }
 
-    GlassScaffold { padding ->
-        Column(
-            Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .imePadding()
-                .padding(horizontal = 20.dp)
-        ) {
-            GuideHeader(
-                index = if (receiverIntro) 1 else index,
-                total = if (receiverIntro) 2 else steps.size,
-                title = if (receiverIntro) "接收端准备" else step.title,
-                language = language,
-                onLanguage = { showLanguage = true },
-                onBack = {
-                    if (receiverIntro) {
-                        receiverIntro = false
-                        return@GuideHeader
-                    }
-                    val current = steps.indexOf(step)
-                    if (current > 0) step = steps[current - 1]
-                }
-            )
-
-            if (receiverIntro) {
+    androidx.activity.compose.BackHandler(enabled = index > 0 || receiverIntro, onBack = nav::back)
+    Column(Modifier.fillMaxSize().padding(horizontal = 24.dp)) {
+        if (receiverIntro) {
+            Column(
+                Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .signalGuideScroll(),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                GuideTitle("接收端准备", 1, 2)
+                ReceiverIntroStep()
+                Spacer(Modifier.height(8.dp))
+            }
+        } else {
+            AnimatedContent(
+                targetState = step,
+                transitionSpec = {
+                    val direction = if (targetState.ordinal >= initialState.ordinal) 1 else -1
+                    (fadeIn(tween(210, 60)) + slideInHorizontally(tween(310)) { direction * it / 6 }) togetherWith
+                        (fadeOut(tween(110)) + slideOutHorizontally(tween(190)) { -direction * it / 10 })
+                },
+                modifier = Modifier.weight(1f),
+                label = "step"
+            ) { current ->
                 Column(
                     Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .verticalScroll(rememberScrollState()),
+                        .fillMaxSize()
+                        .signalGuideScroll(),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    ReceiverIntroStep()
+                    if (current != SetupStep.WELCOME) GuideTitle(current.title, current.ordinal, steps.size)
+                    when (current) {
+                        SetupStep.WELCOME -> WelcomeStep(
+                            role = role,
+                            onSelect = { role = it },
+                            receiverPlatform = receiverPlatform,
+                            onSelectPlatform = { receiverPlatform = it }
+                        )
+                        SetupStep.PERMISSIONS -> PermissionsStep(state, permissionInFlight, ::requestPermissions)
+                        SetupStep.NOTIFICATION_ACCESS -> NotificationAccessStep(state)
+                        SetupStep.BACKGROUND -> BackgroundStep(
+                            hideFromRecents = AppGraph.settings.hideFromRecents,
+                            onToggleHideFromRecents = { on ->
+                                AppGraph.settings.setHideFromRecents(on)
+                                Recents.apply(context, on)
+                            },
+                            onPermissionChanged = { permissionTick++ }
+                        )
+                        SetupStep.CHANNEL -> ChannelStep(
+                            receiverPlatform = receiverPlatform,
+                            onTestResult = { channelTestOk = it }
+                        )
+                        SetupStep.CALL_FORWARD -> CallForwardStep(receiverPlatform)
+                        SetupStep.DONE -> DoneStep(state)
+                    }
                     Spacer(Modifier.height(8.dp))
                 }
-            } else {
-                AnimatedContent(
-                    targetState = step,
-                    transitionSpec = {
-                        (fadeIn(tween(150)) + slideInHorizontally(tween(200)) { it / 8 }) togetherWith
-                            (fadeOut(tween(100)) + slideOutHorizontally(tween(140)) { -it / 8 })
-                    },
-                    modifier = Modifier.weight(1f),
-                    label = "step"
-                ) { current ->
-                    Column(
-                        Modifier
-                            .fillMaxSize()
-                            .verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(14.dp)
-                    ) {
-                        when (current) {
-                            SetupStep.WELCOME -> WelcomeStep(
-                                role = role,
-                                onSelect = { role = it },
-                                receiverPlatform = receiverPlatform,
-                                onSelectPlatform = { receiverPlatform = it }
-                            )
-                            SetupStep.PERMISSIONS -> PermissionsStep(state, permissionInFlight, ::requestPermissions)
-                            SetupStep.NOTIFICATION_ACCESS -> NotificationAccessStep(state)
-                            SetupStep.BACKGROUND -> BackgroundStep(
-                                hideFromRecents = AppGraph.settings.hideFromRecents,
-                                onToggleHideFromRecents = { on ->
-                                    AppGraph.settings.setHideFromRecents(on)
-                                    Recents.apply(context, on)
-                                },
-                                onPermissionChanged = { permissionTick++ }
-                            )
-                            SetupStep.CHANNEL -> ChannelStep(
-                                receiverPlatform = receiverPlatform,
-                                onTestResult = { channelTestOk = it }
-                            )
-                            SetupStep.CALL_FORWARD -> CallForwardStep(receiverPlatform)
-                            SetupStep.DONE -> DoneStep(state)
-                        }
-                        Spacer(Modifier.height(8.dp))
-                    }
-                }
             }
+        }
 
-            if (receiverIntro) {
-                Column(Modifier.fillMaxWidth().padding(vertical = 14.dp)) {
-                    GlassButton(
-                        text = "知道了，进入接收端",
-                        onClick = ::advance,
-                        modifier = Modifier.fillMaxWidth(),
-                        scaleOnPress = false,
-                        triggerOnPress = true,
-                        icon = Icons.Rounded.Check
-                    )
-                }
-            } else {
-                GuideFooter(
-                    step = step,
-                    role = role,
-                    receiverPlatform = receiverPlatform,
-                    done = state.done(step) && !(step == SetupStep.CHANNEL && channelTestOk == false),
-                    // 冷却交给 advance() 内部拦截，按钮样式不要跟着变灰，否则每一步刚进来都像不可点
-                    enabled = !permissionInFlight,
-                    onNext = ::advance
+        if (LocalKeyboardVisible.current) {
+            Spacer(Modifier.height(8.dp))
+        } else if (receiverIntro) {
+            Column(Modifier.fillMaxWidth().padding(vertical = 14.dp)) {
+                GlassButton(
+                    text = "知道了，进入接收端",
+                    onClick = ::advance,
+                    modifier = Modifier.fillMaxWidth(),
+                    scaleOnPress = false,
+                    triggerOnPress = true,
+                    icon = Icons.Rounded.Check
                 )
             }
+        } else {
+            GuideFooter(
+                step = step,
+                role = role,
+                receiverPlatform = receiverPlatform,
+                done = state.done(step) && !(step == SetupStep.CHANNEL && channelTestOk == false),
+                // 冷却交给 advance() 内部拦截，按钮样式不要跟着变灰，否则每一步刚进来都像不可点
+                enabled = !permissionInFlight,
+                onNext = ::advance
+            )
         }
     }
 
@@ -414,40 +396,9 @@ fun GuideScreen(onFinish: () -> Unit) {
 @Composable
 private fun ReceiverIntroStep() {
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-        Spacer(Modifier.height(8.dp))
-        Box(
-            Modifier
-                .size(92.dp)
-                .clip(RoundedCornerShape(28.dp))
-                .background(
-                    Brush.verticalGradient(
-                        listOf(
-                            accentColor().copy(alpha = 0.22f),
-                            accentColor().copy(alpha = 0.08f)
-                        )
-                    )
-                )
-                .border(1.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(28.dp)),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                Icons.Rounded.Inbox,
-                contentDescription = null,
-                tint = accentColor(),
-                modifier = Modifier.size(40.dp)
-            )
-        }
-        Spacer(Modifier.height(16.dp))
         Text(
             "还需要在发送端选择 ntfy",
             style = MaterialTheme.typography.headlineSmall,
-            textAlign = TextAlign.Center
-        )
-        Spacer(Modifier.height(8.dp))
-        Text(
-            "这台手机作为接收端后，另一台安卓需要开启 ntfy 通道，两端填同一个服务器和主题才能收到消息。",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center
         )
         Spacer(Modifier.height(20.dp))
@@ -471,120 +422,42 @@ private fun ReceiverIntroStep() {
                 GuideStep("回到这台手机，在「接收」页填一样的服务器和主题，打开接收模式。")
             )
         }
-        Spacer(Modifier.height(12.dp))
-        GlassCard(padding = PaddingValues(horizontal = 16.dp, vertical = 14.dp)) {
-            Row(verticalAlignment = Alignment.Top) {
-                Icon(
-                    Icons.Rounded.Info,
-                    contentDescription = null,
-                    tint = mutedTextColor(),
-                    modifier = Modifier.size(19.dp).padding(top = 1.dp)
-                )
-                Spacer(Modifier.width(10.dp))
-                Text(
-                    "也别忘了给接收端做后台放行：按「后台放行」里的本机品牌步骤设置自启动、关闭省电和睡眠待机，并在最近任务里锁定。之后在接收页点「怎么搭」还能再看。",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+        Spacer(Modifier.height(14.dp))
+        TipRow("锁屏后收不到消息时，请检查后台权限。")
+    }
+}
+
+@Composable
+internal fun GuideHeader(nav: GuideNavigation) {
+    val index = if (nav.intro.value) 1 else nav.step.value.ordinal
+    val total = if (nav.intro.value || nav.role.value == DeviceRole.RECEIVER) 2 else SetupStep.entries.size
+    val language = AppLanguage.current
+    Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (index == 0) Wordmark() else {
+            Box(Modifier.size(44.dp).pressFade(onClick = nav::back), contentAlignment = Alignment.CenterStart) {
+                Icon(Icons.AutoMirrored.Rounded.ArrowBack, "上一步", modifier = Modifier.size(23.dp))
             }
+            Text("0${index+1}   /   0$total", style = MaterialTheme.typography.labelMedium, color = mutedTextColor())
+        }
+        Spacer(Modifier.weight(1f))
+        Row(Modifier.pressFade { nav.language.value = true }.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.Language, "切换语言", tint = mutedTextColor(), modifier = Modifier.size(17.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(AppLanguage.displayName(language), style = MaterialTheme.typography.labelMedium,
+                color = mutedTextColor(), localize = false)
         }
     }
 }
 
 @Composable
-private fun GuideHeader(
-    index: Int,
-    total: Int,
-    title: String,
-    language: String,
-    onLanguage: () -> Unit,
-    onBack: () -> Unit
-) {
-    Column(Modifier.padding(top = 8.dp, bottom = 14.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            if (index > 0) {
-                Box(
-                    Modifier
-                        .size(40.dp)
-                        .clip(CircleShape)
-                        .background(fillColor())
-                        .bounceClick(onClick = onBack),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        Icons.AutoMirrored.Rounded.ArrowBack,
-                        contentDescription = "上一步",
-                        tint = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.size(19.dp)
-                    )
-                }
-                Spacer(Modifier.width(12.dp))
-            }
-            Column(Modifier.weight(1f)) {
-                Text(
-                    "第 ${index + 1} 步 / 共 $total 步",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Text(
-                    title,
-                    style = MaterialTheme.typography.titleLarge,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            Spacer(Modifier.width(8.dp))
-            // 首次打开就能换语言，不用先走完引导进设置
-            Row(
-                Modifier
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(fillColor())
-                    .bounceClick(onClick = onLanguage)
-                    .padding(horizontal = 10.dp, vertical = 7.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(
-                    Icons.Rounded.Language,
-                    contentDescription = "切换语言",
-                    tint = accentColor(),
-                    modifier = Modifier.size(16.dp)
-                )
-                Spacer(Modifier.width(5.dp))
-                Text(
-                    AppLanguage.displayName(language),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    localize = false
-                )
-            }
+private fun GuideTitle(title: String, index: Int, total: Int) {
+    Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+        val progress by animateFloatAsState((index + 1f) / total, tween(340), label = "step")
+        Box(Modifier.fillMaxWidth().height(3.dp).background(fillColor(), CircleShape)) {
+            Box(Modifier.fillMaxWidth(progress).height(3.dp).background(accentColor(), CircleShape))
         }
-
-        Spacer(Modifier.height(14.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            repeat(total) { i ->
-                val progress by animateFloatAsState(
-                    targetValue = if (i <= index) 1f else 0f,
-                    animationSpec = tween(180),
-                    label = "segment"
-                )
-                Box(
-                    Modifier
-                        .weight(1f)
-                        .height(3.dp)
-                        .clip(CircleShape)
-                        .background(fillColor())
-                ) {
-                    Box(
-                        Modifier
-                            .fillMaxWidth(progress)
-                            .height(3.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primary)
-                    )
-                }
-            }
-        }
+        Spacer(Modifier.height(16.dp))
+        Text(title, style = MaterialTheme.typography.headlineMedium)
     }
 }
 
@@ -602,7 +475,7 @@ private fun GuideFooter(
         when {
             step == SetupStep.WELCOME -> GlassButton(
                 text = when {
-                    role == null -> "请先选择角色"
+                    role == null -> "下一步"
                     role == DeviceRole.RECEIVER -> "以接收端进入"
                     receiverPlatform == null -> "请先选择接收端"
                     else -> "开始设置"
@@ -612,7 +485,7 @@ private fun GuideFooter(
                 enabled = enabled && ready,
                 scaleOnPress = false,
                 triggerOnPress = true,
-                icon = if (role == DeviceRole.RECEIVER) Icons.Rounded.Inbox else Icons.Rounded.AutoAwesome
+                icon = Icons.AutoMirrored.Rounded.ArrowForward
             )
 
             step == SetupStep.DONE -> GlassButton(
@@ -668,14 +541,6 @@ private fun GuideFooter(
                     triggerOnPress = true,
                     primary = false
                 )
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    "这一项还没完成，可以先进应用，之后在「状态」页继续。",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.fillMaxWidth(),
-                    textAlign = TextAlign.Center
-                )
             }
         }
     }
@@ -683,6 +548,7 @@ private fun GuideFooter(
 
 /* ---------- 各步内容 ---------- */
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun WelcomeStep(
     role: DeviceRole?,
@@ -690,303 +556,58 @@ private fun WelcomeStep(
     receiverPlatform: ReceiverPlatform?,
     onSelectPlatform: (ReceiverPlatform) -> Unit
 ) {
-    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(contentAlignment = Alignment.Center) {
-            Box(
-                Modifier
-                    .size(168.dp)
-                    .clip(CircleShape)
-                    .background(
-                        Brush.radialGradient(
-                            listOf(accentColor().copy(alpha = 0.16f), Color.Transparent)
-                        )
-                    )
-            )
-            SignalBeacon(
-                active = true,
-                tint = accentColor(),
-                size = 92.dp
-            )
+    val screen = LocalConfiguration.current.screenHeightDp
+    val selecting = role == DeviceRole.SENDER
+    val compact = screen < 720
+    val platform = remember { BringIntoViewRequester() }
+    LaunchedEffect(selecting) {
+        if (selecting) {
+            delay(370)
+            platform.bringIntoView()
         }
-        Spacer(Modifier.height(6.dp))
-        Text(
-            "选择这台手机的角色",
-            style = MaterialTheme.typography.headlineMedium,
-            textAlign = TextAlign.Center
-        )
-        Spacer(Modifier.height(8.dp))
-        Text(
-            "首次选好后不再在底部显示接收入口；想更换可以在设置里重走引导。",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center
-        )
-        Spacer(Modifier.height(22.dp))
-        RoleCard(
-            icon = Icons.AutoMirrored.Rounded.Send,
-            title = "发送端",
-            body = "这台手机插着卡，把短信、验证码、通知和来电转发到另一台手机。",
-            selected = role == DeviceRole.SENDER,
-            onClick = { onSelect(DeviceRole.SENDER) }
-        )
-        Spacer(Modifier.height(12.dp))
-        RoleCard(
-            icon = Icons.Rounded.Inbox,
-            title = "接收端",
-            body = "这台手机专门收消息，订阅发送端的主题并弹提醒，不再转发本机内容。",
-            selected = role == DeviceRole.RECEIVER,
-            onClick = { onSelect(DeviceRole.RECEIVER) }
-        )
-        AnimatedVisibility(visible = role == DeviceRole.SENDER) {
-            Column(Modifier.fillMaxWidth().padding(top = 18.dp)) {
-                Text(
-                    "接收端是什么手机？",
-                    style = MaterialTheme.typography.titleSmall,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    "选好后，后面的推送通道和呼叫转移会按这种手机给对应的步骤。",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.fillMaxWidth()
-                )
+    }
+    Column(Modifier.fillMaxWidth()) {
+        Spacer(Modifier.height(if (compact) 8.dp else 16.dp))
+        Text("选择这台手机的角色", style = MaterialTheme.typography.headlineMedium, fontSize = 27.sp)
+        Spacer(Modifier.height(if (compact) 10.dp else 20.dp))
+        RoleChoice(Icons.Outlined.NorthEast, "发送端", "转发本机短信、通知和来电", role == DeviceRole.SENDER) {
+            onSelect(DeviceRole.SENDER)
+        }
+        RoleChoice(Icons.Outlined.SouthWest, "接收端", "接收另一台手机的消息", role == DeviceRole.RECEIVER) {
+            onSelect(DeviceRole.RECEIVER)
+        }
+        AnimatedVisibility(visible = selecting,
+            enter = expandVertically(tween(300)) + fadeIn(tween(190, 90)),
+            exit = shrinkVertically(tween(230)) + fadeOut(tween(100))) {
+            Column(Modifier.fillMaxWidth().bringIntoViewRequester(platform).padding(top = if (compact) 8.dp else 16.dp)) {
+                SectionCaption("接收端是什么手机？")
                 Spacer(Modifier.height(10.dp))
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    PlatformCard(
-                        icon = Icons.Rounded.PhoneIphone,
-                        title = "iPhone",
-                        selected = receiverPlatform == ReceiverPlatform.IPHONE,
-                        onClick = { onSelectPlatform(ReceiverPlatform.IPHONE) },
-                        modifier = Modifier.weight(1f)
-                    )
-                    PlatformCard(
-                        icon = Icons.Rounded.PhoneAndroid,
-                        title = "安卓手机",
-                        selected = receiverPlatform == ReceiverPlatform.ANDROID,
-                        onClick = { onSelectPlatform(ReceiverPlatform.ANDROID) },
-                        modifier = Modifier.weight(1f)
-                    )
+                Segment(listOf("iPhone", "安卓手机"), receiverPlatform?.ordinal ?: -1) {
+                    onSelectPlatform(ReceiverPlatform.entries[it])
                 }
             }
         }
-        Spacer(Modifier.height(22.dp))
-        GlassCard(padding = PaddingValues(horizontal = 16.dp, vertical = 4.dp)) {
-            FeatureRow(Icons.Rounded.Sms, "短信与验证码", "收到后立刻转发，验证码自动识别")
-            Hairline(start = 33.dp)
-            FeatureRow(Icons.Rounded.Notifications, "App 通知", "只挑你关心的 App，噪音不进手机")
-            Hairline(start = 33.dp)
-            FeatureRow(Icons.Rounded.Call, "来电", "用运营商呼叫转移接听，关机也能转")
-        }
     }
 }
 
 @Composable
-private fun PlatformCard(
-    icon: ImageVector,
-    title: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val accent = accentColor()
-    val dark = isAppDark()
-    val shape = RoundedCornerShape(18.dp)
-    val borderColor by animateColorAsState(
-        targetValue = if (selected) accent.copy(alpha = 0.55f) else Color.White.copy(alpha = if (dark) 0.24f else 0.85f),
-        animationSpec = tween(120),
-        label = "platformBorder"
-    )
-    val bg by animateColorAsState(
-        targetValue = if (selected) {
-            if (dark) Color(0xFF1E2638).copy(alpha = 0.72f) else Color(0xFFF1F5FD).copy(alpha = 0.82f)
-        } else {
-            if (dark) Color(0xFF1B1B1F).copy(alpha = 0.60f) else Color.White.copy(alpha = 0.66f)
-        },
-        animationSpec = tween(120),
-        label = "platformBg"
-    )
-    Row(
-        modifier = modifier
-            .height(58.dp)
-            .shadow(
-                elevation = if (selected) 12.dp else 8.dp,
-                shape = shape,
-                clip = false,
-                ambientColor = Color.Black.copy(alpha = if (dark) 0.28f else 0.04f),
-                spotColor = Color.Black.copy(alpha = if (dark) 0.36f else 0.08f)
-            )
-            .bounceClick(onClick = onClick)
-            .clip(shape)
-            .background(bg)
-            .border(1.dp, borderColor, shape)
-            .padding(horizontal = 12.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(
-            Modifier
-                .size(34.dp)
-                .clip(RoundedCornerShape(11.dp))
-                .background(if (selected) accent.copy(alpha = if (dark) 0.30f else 0.16f) else fillColor()),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                icon,
-                contentDescription = null,
-                tint = if (selected) accent else mutedTextColor(),
-                modifier = Modifier.size(18.dp)
-            )
+private fun RoleChoice(icon: ImageVector, title: String, summary: String, chosen: Boolean, onClick: () -> Unit) {
+    val tint by animateColorAsState(if (chosen) accentColor() else MaterialTheme.colorScheme.onSurface, tween(230), label = "choice")
+    Row(Modifier.fillMaxWidth().semantics { selected = chosen; role = Role.RadioButton }
+        .rowPress(onClick = onClick).padding(vertical = if (LocalConfiguration.current.screenHeightDp < 720) 9.dp else 13.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(46.dp).background(if (chosen) actionColor() else fillColor(), CircleShape),
+            contentAlignment = Alignment.Center) {
+            Icon(icon, null, tint = if (chosen) Color.White else tint, modifier = Modifier.size(23.dp))
         }
-        Spacer(Modifier.width(10.dp))
-        Text(
-            title,
-            style = MaterialTheme.typography.titleSmall,
-            color = if (selected) accent else MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.weight(1f),
-            maxLines = 1
-        )
-        if (selected) {
-            Icon(
-                Icons.Rounded.Check,
-                contentDescription = null,
-                tint = accent,
-                modifier = Modifier.size(18.dp)
-            )
-        }
-    }
-}
-
-@Composable
-private fun RoleCard(
-    icon: ImageVector,
-    title: String,
-    body: String,
-    selected: Boolean,
-    onClick: () -> Unit
-) {
-    val accent = accentColor()
-    val dark = isAppDark()
-    val shape = RoundedCornerShape(22.dp)
-    val borderColor by animateColorAsState(
-        targetValue = if (selected) accent.copy(alpha = 0.55f) else Color.White.copy(alpha = if (dark) 0.24f else 0.85f),
-        animationSpec = tween(120),
-        label = "roleBorder"
-    )
-    val bg by animateColorAsState(
-        targetValue = if (selected) {
-            if (dark) Color(0xFF1E2638).copy(alpha = 0.72f) else Color(0xFFF1F5FD).copy(alpha = 0.82f)
-        } else {
-            if (dark) Color(0xFF1B1B1F).copy(alpha = 0.60f) else Color.White.copy(alpha = 0.66f)
-        },
-        animationSpec = tween(120),
-        label = "roleBg"
-    )
-    val iconBg by animateColorAsState(
-        targetValue = if (selected) accent.copy(alpha = if (dark) 0.30f else 0.16f) else fillColor(),
-        animationSpec = tween(120),
-        label = "roleIconBg"
-    )
-    val iconTint by animateColorAsState(
-        targetValue = if (selected) accent else mutedTextColor(),
-        animationSpec = tween(120),
-        label = "roleIconTint"
-    )
-    val checkScale by animateFloatAsState(
-        targetValue = if (selected) 1f else 0.82f,
-        animationSpec = spring(dampingRatio = 0.8f, stiffness = 900f),
-        label = "roleCheckScale"
-    )
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .shadow(
-                elevation = 12.dp,
-                shape = shape,
-                clip = false,
-                ambientColor = Color.Black.copy(alpha = if (dark) 0.28f else 0.04f),
-                spotColor = Color.Black.copy(alpha = if (dark) 0.36f else 0.08f)
-            )
-            .bounceClick(onClick = onClick)
-            .clip(shape)
-            .background(bg)
-            .background(
-                Brush.verticalGradient(
-                    0f to Color.White.copy(alpha = if (dark) 0.12f else 0.46f),
-                    0.46f to Color.Transparent,
-                    1f to Color.White.copy(alpha = if (dark) 0.02f else 0.08f)
-                )
-            )
-            .border(if (selected) 1.2.dp else 1.dp, borderColor, shape)
-            .padding(horizontal = 16.dp, vertical = 16.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(
-            Modifier
-                .size(46.dp)
-                .clip(RoundedCornerShape(15.dp))
-                .background(iconBg)
-                .border(1.dp, Color.White.copy(alpha = if (dark) 0.12f else 0.55f), RoundedCornerShape(15.dp)),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                icon,
-                contentDescription = null,
-                tint = iconTint,
-                modifier = Modifier.size(22.dp)
-            )
-        }
-        Spacer(Modifier.width(14.dp))
+        Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleMedium)
+            Text(title, style = MaterialTheme.typography.titleMedium, color = tint)
             Spacer(Modifier.height(3.dp))
-            Text(
-                body,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            Text(summary, style = MaterialTheme.typography.bodySmall, color = mutedTextColor())
         }
-        Spacer(Modifier.width(10.dp))
-        Box(
-            Modifier
-                .size(24.dp)
-                .scale(checkScale)
-                .clip(CircleShape)
-                .background(if (selected) accent.copy(alpha = 0.92f) else fillColor()),
-            contentAlignment = Alignment.Center
-        ) {
-            if (selected) {
-                Icon(
-                    Icons.Rounded.Check,
-                    contentDescription = "已选择",
-                    tint = Color.White,
-                    modifier = Modifier.size(15.dp)
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun FeatureRow(icon: ImageVector, title: String, body: String) {
-    SurfaceRow {
-        Icon(
-            icon,
-            contentDescription = null,
-            tint = accentColor(),
-            modifier = Modifier.size(20.dp)
-        )
-        Spacer(Modifier.width(13.dp))
-        Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleSmall)
-            Text(
-                body,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
+        Spacer(Modifier.width(8.dp))
+        Icon(if (chosen) Icons.Rounded.CheckCircle else Icons.Outlined.RadioButtonUnchecked, null,
+            tint = if (chosen) accentColor() else MaterialTheme.colorScheme.outline, modifier = Modifier.size(23.dp))
     }
 }
 
@@ -997,13 +618,7 @@ private fun PermissionsStep(
     onRequest: () -> Unit
 ) {
     GlassCard {
-        Text("先给 5 个权限", style = MaterialTheme.typography.titleMedium)
-        Spacer(Modifier.height(6.dp))
-        Text(
-            "这些权限只用来读短信、识别来电和设置呼叫转移，数据不会上传到任何地方。",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+        Text("按需授权，之后可在状态页调整。", style = MaterialTheme.typography.bodyMedium, color = mutedTextColor())
         Spacer(Modifier.height(14.dp))
         PermRow("短信", "接收短信", state.sms)
         PermRow("电话状态", "知道有电话打进来", state.phone)
@@ -1029,7 +644,7 @@ private fun PermRow(title: String, description: String, granted: Boolean) {
             .padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        StatusDot(if (granted) SystemGreen else SystemOrange)
+        StatusDot(if (granted) SystemGreen else MaterialTheme.colorScheme.outline, size = 6.dp)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.bodyLarge)
@@ -1042,7 +657,7 @@ private fun PermRow(title: String, description: String, granted: Boolean) {
         Text(
             if (granted) "已授予" else "未授予",
             style = MaterialTheme.typography.labelMedium,
-            color = if (granted) SystemGreen else SystemOrange
+            color = if (granted) SystemGreen else mutedTextColor()
         )
     }
 }
@@ -1051,7 +666,6 @@ private fun PermRow(title: String, description: String, granted: Boolean) {
 private fun NotificationAccessStep(state: SetupState) {
     val context = LocalContext.current
     GlassCard {
-        Text("打开通知使用权", style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(6.dp))
         Text(
             "有了它，这台手机才能读到其他 App 的通知。它同时是来电号码的备用来源，" +
@@ -1079,15 +693,8 @@ private fun BackgroundStep(
 ) {
     var showVendors by rememberSaveable { mutableStateOf(false) }
     GlassCard {
-        Text("别让系统杀掉它", style = MaterialTheme.typography.titleMedium)
-        Spacer(Modifier.height(6.dp))
-        Text(
-            "国产系统会在锁屏后清理后台或断开网络，没放行就会出现熄屏后不转发、亮屏才补发。按本机品牌逐项设置，这是整个方案最脆弱的一环。",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+        Text("允许后台运行，避免锁屏后转发中断。", style = MaterialTheme.typography.bodyMedium, color = mutedTextColor())
     }
-    Spacer(Modifier.height(12.dp))
     DevicePermissionGuide(onPermissionChanged = onPermissionChanged)
     Spacer(Modifier.height(12.dp))
     GlassCard(padding = PaddingValues(horizontal = 16.dp, vertical = 4.dp)) {
@@ -1215,16 +822,8 @@ private fun BarkChannelStep(onTestResult: (Boolean?) -> Unit) {
     val barkGuide = remember { BarkSender().guide().take(3) }
 
     GlassCard {
-        Text("先配一个推送通道", style = MaterialTheme.typography.titleMedium)
-        Spacer(Modifier.height(6.dp))
-        Text(
-            "推荐 Bark，三步就能配好：",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Spacer(Modifier.height(8.dp))
-        barkGuide.forEachIndexed { index, step -> GuideStepRow(index + 1, step) }
-        Spacer(Modifier.height(12.dp))
+        HelpSteps("Bark  ·  iPhone", barkGuide)
+        Spacer(Modifier.height(10.dp))
         GlassTextField(
             value = key,
             onValueChange = {
@@ -1358,23 +957,16 @@ private fun NtfyChannelStep(onTestResult: (Boolean?) -> Unit) {
     var message by remember { mutableStateOf<String?>(null) }
     val guide = remember {
         listOf(
-            GuideStep("在另一台安卓上打开 AirBridge，首次引导里选择「接收端」，不用去 App Store 装别的 App。"),
+            GuideStep("在另一台安卓上打开 AirBridge，首次引导里选择「接收端」。"),
             GuideStep("接收端在「接收」页填同一个服务器和主题，打开接收模式；发送端就在这里填同一套。"),
             GuideStep("主题名相当于密码，起一个别人猜不到的，比如 my-airbridge-7x9k2。")
         )
     }
 
     GlassCard {
-        Text("先配一个 ntfy 推送通道", style = MaterialTheme.typography.titleMedium)
-        Spacer(Modifier.height(6.dp))
-        Text(
-            "接收端是安卓，推荐直接用 AirBridge 自带的接收模式，三步就能配好：",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Spacer(Modifier.height(8.dp))
-        guide.forEachIndexed { index, step -> GuideStepRow(index + 1, step) }
-        Spacer(Modifier.height(12.dp))
+        HelpSteps("ntfy  ·  Android", guide)
+        Text("两端使用相同的服务器和主题。主题名请勿公开。", style = MaterialTheme.typography.bodySmall, color = mutedTextColor())
+        Spacer(Modifier.height(18.dp))
         GlassTextField(
             value = topic,
             onValueChange = {
@@ -1594,10 +1186,7 @@ private fun CallForwardStep(receiverPlatform: ReceiverPlatform?) {
 private fun DoneStep(state: SetupState) {
     val context = LocalContext.current
     GlassCard {
-        Text("设置完成", style = MaterialTheme.typography.titleMedium)
-        Spacer(Modifier.height(6.dp))
-        Text("下面是当前状态。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(16.dp))
         SummaryRow("短信转发", state.sms)
         SummaryRow("通知转发", state.notificationListener)
         SummaryRow("推送通道", state.channelReady)
@@ -1621,13 +1210,13 @@ private fun SummaryRow(title: String, ok: Boolean) {
             .padding(vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        StatusDot(if (ok) SystemGreen else SystemOrange)
+        StatusDot(if (ok) SystemGreen else mutedTextColor(), size = 6.dp)
         Spacer(Modifier.width(12.dp))
         Text(title, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
         Text(
             if (ok) "已就绪" else "未完成",
             style = MaterialTheme.typography.labelMedium,
-            color = if (ok) SystemGreen else SystemOrange
+            color = if (ok) SystemGreen else mutedTextColor()
         )
     }
 }
@@ -1635,7 +1224,7 @@ private fun SummaryRow(title: String, ok: Boolean) {
 @Composable
 private fun StatusLine(ok: Boolean, okText: String, pendingText: String) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        StatusDot(if (ok) SystemGreen else SystemOrange)
+        StatusDot(if (ok) SystemGreen else mutedTextColor(), size = 6.dp)
         Spacer(Modifier.width(10.dp))
         Text(
             if (ok) okText else pendingText,

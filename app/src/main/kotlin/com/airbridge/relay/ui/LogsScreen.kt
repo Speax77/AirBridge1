@@ -1,11 +1,13 @@
 package com.airbridge.relay.ui
 
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -14,13 +16,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.DeleteSweep
-import androidx.compose.material.icons.rounded.Inbox
-import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -37,7 +36,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -47,10 +45,10 @@ import com.airbridge.relay.core.Relay
 import com.airbridge.relay.data.AppDatabase
 import com.airbridge.relay.data.MessageEntity
 import com.airbridge.relay.send.SenderRegistry
-import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlinx.coroutines.launch
 
 @Composable
 fun LogsScreen(revision: Long = 0L, onOpenChannels: () -> Unit = {}) {
@@ -58,7 +56,7 @@ fun LogsScreen(revision: Long = 0L, onOpenChannels: () -> Unit = {}) {
     val scope = rememberCoroutineScope()
     val messages by remember { AppDatabase.get(context).messageDao().recent(200) }
         .collectAsStateWithLifecycle(initialValue = emptyList())
-    var filter by remember { mutableIntStateOf(0) }
+    var filter by androidx.compose.runtime.saveable.rememberSaveable { mutableIntStateOf(0) }
     var detail by remember { mutableStateOf<MessageEntity?>(null) }
     var showClear by remember { mutableStateOf(false) }
     val hasFinished = messages.any { it.status != MessageEntity.STATUS_PENDING }
@@ -73,9 +71,8 @@ fun LogsScreen(revision: Long = 0L, onOpenChannels: () -> Unit = {}) {
         else -> messages
     }
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 22.dp, end = 22.dp, top = 10.dp, bottom = 32.dp)
+    SignalList(
+        modifier = Modifier.fillMaxSize()
     ) {
         item {
             PageHeader("日志") {
@@ -107,12 +104,7 @@ fun LogsScreen(revision: Long = 0L, onOpenChannels: () -> Unit = {}) {
 
         item {
             Spacer(Modifier.height(16.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                GlassChip("全部", selected = filter == 0, onClick = { filter = 0 })
-                GlassChip("已发送", selected = filter == 1, onClick = { filter = 1 })
-                GlassChip("失败", selected = filter == 2, onClick = { filter = 2 })
-                GlassChip("待发送", selected = filter == 3, onClick = { filter = 3 })
-            }
+            Segment(listOf("全部", "已发送", "失败", "待发送"), filter) { filter = it }
         }
 
         if (pendingCount > 0 && paused) {
@@ -134,26 +126,14 @@ fun LogsScreen(revision: Long = 0L, onOpenChannels: () -> Unit = {}) {
                 Column(
                     Modifier
                         .fillMaxWidth()
-                        .padding(top = 60.dp),
+                        .padding(top = 38.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Icon(
-                        Icons.Rounded.Inbox,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-                        modifier = Modifier.size(28.dp)
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    Text("还没有转发记录", style = MaterialTheme.typography.titleSmall)
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        "先发一条测试推送，确认另一台手机能收到。",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center
-                    )
+                    Text("还没有转发记录", style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.height(18.dp))
-                    SmallButton(
+                    if (AppGraph.settings.receiverRole) {
+                        SmallButton("消息", onClick = onOpenChannels)
+                    } else SmallButton(
                         text = "发测试推送",
                         onClick = {
                             when {
@@ -229,15 +209,17 @@ fun LogsScreen(revision: Long = 0L, onOpenChannels: () -> Unit = {}) {
 private fun ClearLogsSheet(onConfirm: () -> Unit, onDismiss: () -> Unit) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
+        scrimColor = androidx.compose.ui.graphics.Color.Black.copy(alpha = .23f),
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = sheetColor(),
         shape = SheetShape,
-        dragHandle = { BottomSheetDefaults.DragHandle() }
+        dragHandle = { SheetHandle() }
     ) {
         Column(
-            Modifier
+            signalSheetModifier()
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 24.dp)
                 .padding(bottom = 28.dp)
         ) {

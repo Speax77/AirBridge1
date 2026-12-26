@@ -9,7 +9,6 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,9 +22,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Android
-import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -33,12 +30,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -46,10 +41,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toBitmap
 import com.airbridge.relay.data.Rules
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import java.text.Collator
 import java.util.Locale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** 规则页里可选的一个 App：包名、显示名和图标。 */
 data class AppOption(
@@ -99,144 +94,13 @@ suspend fun loadAppOptions(context: Context, extraPackages: Set<String>): List<A
         result.values.sortedWith { a, b -> collator.compare(a.label, b.label) }
     }
 
-/** 两张并排的模式卡片：用动作描述代替“黑名单 / 白名单”，一眼知道选中后会怎样。 */
 @Composable
-fun NotificationModeCards(mode: String, onSelect: (String) -> Unit) {
-    Row(
-        Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        ModeCard(
-            modifier = Modifier.weight(1f),
-            icon = Icons.Rounded.CheckCircle,
-            title = "只转发选中的",
-            body = "选中的 App 才转发",
-            selected = mode == Rules.MODE_WHITELIST,
-            onClick = { onSelect(Rules.MODE_WHITELIST) }
-        )
-        ModeCard(
-            modifier = Modifier.weight(1f),
-            icon = Icons.Rounded.Block,
-            title = "只屏蔽选中的",
-            body = "选中的 App 不转发",
-            selected = mode == Rules.MODE_BLACKLIST,
-            onClick = { onSelect(Rules.MODE_BLACKLIST) }
-        )
-    }
+fun NotificationModeControl(mode: String, onSelect: (String) -> Unit) {
+    val modes = listOf(Rules.MODE_WHITELIST, Rules.MODE_BLACKLIST)
+    Segment(listOf("只转发选中的", "只屏蔽选中的"), modes.indexOf(mode)) { onSelect(modes[it]) }
 }
 
-@Composable
-private fun ModeCard(
-    icon: ImageVector,
-    title: String,
-    body: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val accent = accentColor()
-    val dark = isAppDark()
-    val shape = RoundedCornerShape(18.dp)
-    val bg by animateColorAsState(
-        targetValue = if (selected) {
-            if (dark) Color(0xFF1E2638).copy(alpha = 0.86f) else Color(0xFFF1F5FD).copy(alpha = 0.94f)
-        } else {
-            if (dark) Color(0xFF1B1B1F).copy(alpha = 0.58f) else Color.White.copy(alpha = 0.62f)
-        },
-        animationSpec = tween(110),
-        label = "modeBg"
-    )
-    val border by animateColorAsState(
-        targetValue = if (selected) accent.copy(alpha = 0.6f) else Color.White.copy(alpha = if (dark) 0.22f else 0.85f),
-        animationSpec = tween(110),
-        label = "modeBorder"
-    )
-    val iconTint by animateColorAsState(
-        targetValue = if (selected) accent else mutedTextColor(),
-        animationSpec = tween(110),
-        label = "modeIcon"
-    )
-    val iconBg by animateColorAsState(
-        targetValue = if (selected) accent.copy(alpha = if (dark) 0.28f else 0.14f) else fillColor(),
-        animationSpec = tween(110),
-        label = "modeIconBg"
-    )
-    val selectScale by animateFloatAsState(
-        targetValue = if (selected) 1f else 0.975f,
-        animationSpec = spring(dampingRatio = 0.82f, stiffness = 900f),
-        label = "modeScale"
-    )
-    Column(
-        modifier
-            .graphicsLayer {
-                scaleX = selectScale
-                scaleY = selectScale
-            }
-            .bounceClick(onClick = onClick)
-            .clip(shape)
-            .background(bg)
-            .background(
-                Brush.verticalGradient(
-                    0f to Color.White.copy(alpha = if (dark) 0.10f else 0.42f),
-                    0.46f to Color.Transparent,
-                    1f to Color.White.copy(alpha = if (dark) 0.02f else 0.08f)
-                ),
-                shape
-            )
-            .border(if (selected) 1.4.dp else 1.dp, border, shape)
-            .padding(horizontal = 14.dp, vertical = 13.dp)
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier
-                    .size(34.dp)
-                    .clip(RoundedCornerShape(11.dp))
-                    .background(iconBg),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    icon,
-                    contentDescription = null,
-                    tint = iconTint,
-                    modifier = Modifier.size(18.dp)
-                )
-            }
-            Spacer(Modifier.weight(1f))
-            Box(
-                Modifier
-                    .size(19.dp)
-                    .clip(CircleShape)
-                    .background(if (selected) accent else Color.Transparent)
-                    .border(
-                        1.4.dp,
-                        if (selected) Color.Transparent else if (dark) Color.White.copy(alpha = 0.26f) else Color.Black.copy(alpha = 0.16f),
-                        CircleShape
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
-                if (selected) {
-                    Icon(
-                        Icons.Rounded.Check,
-                        contentDescription = "已选中",
-                        tint = Color.White,
-                        modifier = Modifier.size(12.dp)
-                    )
-                }
-            }
-        }
-        Spacer(Modifier.height(10.dp))
-        Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 1)
-        Spacer(Modifier.height(2.dp))
-        Text(
-            body,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1
-        )
-    }
-}
-
-/** 四列 App 图标网格：选中项描蓝圈并浮出对勾徽章。 */
+/** 四列 App 图标网格，选中时显示对勾。 */
 @Composable
 fun InstalledAppGrid(
     apps: List<AppOption>,
@@ -272,19 +136,7 @@ private fun AppIconTile(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val accent = accentColor()
-    val dark = isAppDark()
     val shape = RoundedCornerShape(18.dp)
-    val ring by animateColorAsState(
-        targetValue = if (selected) accent else Color.Transparent,
-        animationSpec = tween(100),
-        label = "appRing"
-    )
-    val tileBg by animateColorAsState(
-        targetValue = if (selected) accent.copy(alpha = if (dark) 0.16f else 0.10f) else Color.Transparent,
-        animationSpec = tween(100),
-        label = "appTileBg"
-    )
     val labelColor by animateColorAsState(
         targetValue = if (selected) MaterialTheme.colorScheme.onSurface else mutedTextColor(),
         animationSpec = tween(100),
@@ -304,7 +156,6 @@ private fun AppIconTile(
         modifier
             .bounceClick(onClick = onClick)
             .clip(shape)
-            .background(tileBg, shape)
             .padding(vertical = 8.dp, horizontal = 2.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
@@ -317,8 +168,7 @@ private fun AppIconTile(
                         scaleX = iconScale
                         scaleY = iconScale
                     }
-                    .clip(RoundedCornerShape(16.dp))
-                    .border(if (selected) 2.dp else 0.dp, ring, RoundedCornerShape(16.dp)),
+                    .clip(RoundedCornerShape(16.dp)),
                 contentAlignment = Alignment.Center
             ) {
                 if (app.icon != null) {
@@ -357,8 +207,7 @@ private fun AppIconTile(
                         alpha = if (selected) 1f else 0f
                     }
                     .clip(CircleShape)
-                    .background(accent)
-                    .border(1.6.dp, if (dark) Color(0xFF151517) else Color.White, CircleShape),
+                    .background(actionColor()),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(

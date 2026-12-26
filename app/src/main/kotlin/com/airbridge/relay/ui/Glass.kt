@@ -1,9 +1,9 @@
 package com.airbridge.relay.ui
 
+import com.airbridge.relay.ParticleBlue
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
@@ -14,7 +14,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -28,32 +27,31 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.BottomSheetDefaults
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -64,129 +62,41 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
-import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.sin
 
-/* ---------- 表面色 ---------- */
-
-/** 页面底色：浅灰纸面，深色近黑。 */
-@Composable
-fun pageColor(): Color = if (isAppDark()) Color(0xFF09090B) else Color(0xFFF2F3F6)
-
-/** 卡片表面：浅色纯白，深色 #151517。 */
-@Composable
-fun cardColor(): Color = if (isAppDark()) Color(0xFF151517) else Color(0xFFFFFFFF)
-
-/** 次级填充：输入框、圆形控件未选中、胶囊底。 */
-@Composable
-fun fillColor(): Color = if (isAppDark()) Color(0xFF232326) else Color(0xFFECECEE)
-
-/** 发丝分隔线。 */
-@Composable
-fun hairlineColor(): Color = if (isAppDark()) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.07f)
-
-/** 强调色：跟随深浅色，低饱和雾蓝。 */
-@Composable
-fun accentColor(): Color = if (isAppDark()) Color(0xFF93ADE0) else Color(0xFF3565CC)
-
-/** 次级文字色。 */
-@Composable
-fun mutedTextColor(): Color = MaterialTheme.colorScheme.onSurfaceVariant
-
-/* ---------- 背景 ---------- */
+@Composable fun pageColor(): Color = MaterialTheme.colorScheme.background
+@Composable fun cardColor(): Color = MaterialTheme.colorScheme.surface
+@Composable fun fillColor(): Color = MaterialTheme.colorScheme.surfaceVariant
+@Composable fun hairlineColor(): Color = MaterialTheme.colorScheme.outlineVariant
+@Composable fun accentColor(): Color = MaterialTheme.colorScheme.primary
+@Composable fun mutedTextColor(): Color = MaterialTheme.colorScheme.onSurfaceVariant
+@Composable fun actionColor(): Color = if (isAppDark()) ParticleBlue.royal else ParticleBlue.deep
 
 @Composable
 fun GlassBackground(modifier: Modifier = Modifier) {
-    val dark = isAppDark()
-    val phaseState = rememberInfiniteTransition(label = "liquidBg").animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(26000, easing = FastOutSlowInEasing), RepeatMode.Restart),
-        label = "liquidPhase"
-    )
-    Box(
-        modifier
-            .fillMaxSize()
-            .background(pageColor())
-    ) {
-        // 缓慢流动的柔和氛围光：低饱和的冷灰蓝、暖白和雾青，只做玻璃底色的明暗层次，不出现鲜艳色块
-        Canvas(Modifier.fillMaxSize()) {
-            val p = phaseState.value * 2f * PI.toFloat()
-            val w = size.width
-            val h = size.height
-
-            val cool = if (dark) Color(0xFF22304A) else Color(0xFFC9D6E6)
-            val warm = if (dark) Color(0xFF2C2B3A) else Color(0xFFE9E4DC)
-            val mist = if (dark) Color(0xFF1A3540) else Color(0xFFD6E4E3)
-
-            val coolCenter = Offset(w * (0.14f + 0.06f * cos(p)), h * (0.08f + 0.03f * sin(p)))
-            val coolRadius = w * 0.95f
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(cool.copy(alpha = if (dark) 0.65f else 0.75f), Color.Transparent),
-                    center = coolCenter,
-                    radius = coolRadius
-                ),
-                radius = coolRadius,
-                center = coolCenter
-            )
-
-            val warmCenter = Offset(w * (0.86f + 0.05f * sin(p + 1.3f)), h * (0.22f + 0.04f * cos(p)))
-            val warmRadius = w * 0.85f
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(warm.copy(alpha = if (dark) 0.55f else 0.65f), Color.Transparent),
-                    center = warmCenter,
-                    radius = warmRadius
-                ),
-                radius = warmRadius,
-                center = warmCenter
-            )
-
-            val mistCenter = Offset(w * (0.22f + 0.08f * sin(p * 0.7f)), h * (0.64f + 0.05f * cos(p * 0.8f)))
-            val mistRadius = w * 0.80f
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(mist.copy(alpha = if (dark) 0.40f else 0.50f), Color.Transparent),
-                    center = mistCenter,
-                    radius = mistRadius
-                ),
-                radius = mistRadius,
-                center = mistCenter
-            )
-
-            // 顶部一层极淡的白色天光，让玻璃边缘的高光更自然
-            drawRect(
-                brush = Brush.verticalGradient(
-                    colors = listOf(
-                        Color.White.copy(alpha = if (dark) 0.035f else 0.40f),
-                        Color.Transparent
-                    ),
-                    startY = 0f,
-                    endY = h * 0.55f
-                )
-            )
-        }
-    }
+    Box(modifier.fillMaxSize().background(pageColor()))
 }
 
 @Composable
@@ -206,110 +116,34 @@ fun GlassScaffold(
     }
 }
 
-/* ---------- 容器 ---------- */
-
-/** 分组卡片：白底、20 圆角、发丝描边。 */
+// 全部页面采用连续排版。只有悬在内容上方的通知和模态弹窗需要不透明底色。
 @Composable
 fun GlassCard(
     modifier: Modifier = Modifier,
     corner: Dp = 20.dp,
-    padding: PaddingValues = PaddingValues(16.dp),
+    padding: PaddingValues = PaddingValues(vertical = 6.dp),
     onClick: (() -> Unit)? = null,
     solid: Boolean = false,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val dark = isAppDark()
-    val shape = RoundedCornerShape(corner)
-    val base = if (dark) Color(0xFF1B1B1F) else Color.White
-    // 玻璃边缘：左上和右下是白光高光，中间过渡到透明，完全不带彩色
-    val rim = Brush.linearGradient(
-        listOf(
-            Color.White.copy(alpha = if (dark) 0.42f else 0.98f),
-            Color.White.copy(alpha = if (dark) 0.10f else 0.45f),
-            Color.White.copy(alpha = if (dark) 0.24f else 0.80f)
-        )
+    val inset = if (solid) padding else PaddingValues(
+        top = padding.calculateTopPadding().coerceAtMost(6.dp),
+        bottom = padding.calculateBottomPadding().coerceAtMost(6.dp)
     )
-    Box(
-        modifier
-            .fillMaxWidth()
-            .then(if (onClick != null) Modifier.bounceClick(onClick = onClick) else Modifier)
-            .shadow(
-                elevation = 16.dp,
-                shape = shape,
-                clip = false,
-                ambientColor = Color.Black.copy(alpha = if (dark) 0.32f else 0.05f),
-                spotColor = Color.Black.copy(alpha = if (dark) 0.42f else 0.10f)
-            )
-            .clip(shape)
-            .background(
-                base.copy(
-                    alpha = if (solid) {
-                        if (dark) 0.97f else 0.98f
-                    } else {
-                        if (dark) 0.58f else 0.62f
-                    }
-                ),
-                shape
-            )
-            // 顶部斜向高光 + 底部折射微光，模拟液体玻璃的厚度
-            .background(
-                Brush.verticalGradient(
-                    0f to Color.White.copy(alpha = if (solid) 0.05f else if (dark) 0.16f else 0.58f),
-                    0.46f to Color.Transparent,
-                    1f to Color.White.copy(alpha = if (dark) 0.03f else 0.10f)
-                ),
-                shape
-            )
-            .border(1.dp, rim, shape)
-    ) {
-        Column(Modifier.padding(padding), content = content)
-    }
+    Column(
+        modifier.fillMaxWidth()
+            .then(if (solid) Modifier.clip(RoundedCornerShape(corner)).background(cardColor()) else Modifier)
+            .then(if (onClick != null) Modifier.rowPress(onClick = onClick) else Modifier)
+            .padding(inset), content = content
+    )
 }
 
-/** 独立一行卡片：列表里用。 */
 @Composable
 fun GlassTile(
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
     content: @Composable RowScope.() -> Unit
-) {
-    val dark = isAppDark()
-    val shape = RoundedCornerShape(16.dp)
-    val base = if (dark) Color(0xFF1B1B1F) else Color.White
-    val rim = Brush.linearGradient(
-        listOf(
-            Color.White.copy(alpha = if (dark) 0.38f else 0.96f),
-            Color.White.copy(alpha = if (dark) 0.08f else 0.42f),
-            Color.White.copy(alpha = if (dark) 0.22f else 0.78f)
-        )
-    )
-    Row(
-        modifier
-            .fillMaxWidth()
-            .then(if (onClick != null) Modifier.bounceClick(onClick = onClick) else Modifier)
-            .shadow(
-                elevation = 10.dp,
-                shape = shape,
-                clip = false,
-                ambientColor = Color.Black.copy(alpha = if (dark) 0.30f else 0.04f),
-                spotColor = Color.Black.copy(alpha = if (dark) 0.38f else 0.08f)
-            )
-            .clip(shape)
-            .background(base.copy(alpha = if (dark) 0.60f else 0.64f), shape)
-            .background(
-                Brush.verticalGradient(
-                    0f to Color.White.copy(alpha = if (dark) 0.14f else 0.52f),
-                    0.44f to Color.Transparent,
-                    1f to Color.White.copy(alpha = if (dark) 0.03f else 0.10f)
-                ),
-                shape
-            )
-            .border(1.dp, rim, shape)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        content = content
-    )
-}
+) = SurfaceRow(modifier, onClick, content)
 
 /** 卡片内的行：无底色，按下浮出一层浅灰。 */
 @Composable
@@ -329,18 +163,10 @@ fun SurfaceRow(
     )
 }
 
-/** 分隔线，可左侧缩进，让线从文字起点开始而不是贴着卡片边。 */
+// 用字距和留白区分行，不在列表上画线。
 @Composable
 fun Hairline(modifier: Modifier = Modifier, start: Dp = 0.dp) {
-    Row(modifier.fillMaxWidth()) {
-        if (start > 0.dp) Spacer(Modifier.width(start))
-        Box(
-            Modifier
-                .weight(1f)
-                .height(0.5.dp)
-                .background(hairlineColor())
-        )
-    }
+    Spacer(modifier.height(if (start > 0.dp) 2.dp else 5.dp))
 }
 
 /** 页面大标题，左侧标题、右侧可选操作。 */
@@ -367,7 +193,6 @@ fun PageHeader(
 
 /* ---------- 控件 ---------- */
 
-/** 主按钮纯强调色，次按钮浅灰底 + 强调色文字。 */
 @Composable
 fun GlassButton(
     text: String,
@@ -380,85 +205,37 @@ fun GlassButton(
     scaleOnPress: Boolean = true,
     triggerOnPress: Boolean = false
 ) {
-    val accent = accentColor()
-    val dark = isAppDark()
-    val shape = RoundedCornerShape(15.dp)
-    // 不可用时用中性的白/灰玻璃，不再用淡蓝色，避免和「蓝色=已开启/可操作」混淆
-    val contentColor = when {
+    val background by animateColorAsState(
+        when {
+            !enabled -> fillColor()
+            danger -> Color(0xFFC83246)
+            primary -> actionColor()
+            else -> fillColor()
+        }, tween(220), label = "action"
+    )
+    val ink = when {
         !enabled -> mutedTextColor()
-        danger -> Color.White
-        primary -> Color.White
-        else -> accent
+        primary || danger -> Color.White
+        else -> MaterialTheme.colorScheme.onSurface
     }
-    // 主按钮用低饱和的雾蓝玻璃渐变 + 顶部高光，不再是一整块高饱和蓝；危险操作换成柔和红
-    val primaryTop = if (dark) Color(0xFF6D8FD6) else Color(0xFF5F86D8)
-    val primaryBottom = if (dark) Color(0xFF4566B6) else Color(0xFF3A62BE)
-    val dangerTop = if (dark) Color(0xFFC95B58) else Color(0xFFD65F5B)
-    val dangerBottom = if (dark) Color(0xFFA8413F) else Color(0xFFC24A46)
-
     Row(
-        modifier = modifier
-            .height(50.dp)
-            .then(
-                when {
-                    triggerOnPress -> Modifier.pressAction(enabled = enabled, onPress = onClick)
-                    scaleOnPress -> Modifier.bounceClick(enabled = enabled, onClick = onClick)
-                    else -> Modifier.pressFade(enabled = enabled, onClick = onClick)
-                }
-            )
-            .shadow(
-                elevation = if (!enabled) 3.dp else if (primary) 10.dp else 6.dp,
-                shape = shape,
-                clip = false,
-                ambientColor = if (enabled && primary && !danger) accent.copy(alpha = 0.18f) else Color.Black.copy(alpha = if (dark) 0.22f else 0.03f),
-                spotColor = if (enabled && primary && !danger) accent.copy(alpha = 0.24f) else Color.Black.copy(alpha = if (dark) 0.28f else 0.06f)
-            )
-            .clip(shape)
-            .background(
-                when {
-                    !enabled -> Brush.verticalGradient(
-                        listOf(
-                            Color.White.copy(alpha = if (dark) 0.10f else 0.62f),
-                            Color.White.copy(alpha = if (dark) 0.04f else 0.34f)
-                        )
-                    )
-                    danger -> Brush.verticalGradient(listOf(dangerTop, dangerBottom))
-                    primary -> Brush.verticalGradient(listOf(primaryTop, primaryBottom))
-                    else -> Brush.verticalGradient(
-                        listOf(
-                            Color.White.copy(alpha = if (dark) 0.16f else 0.80f),
-                            Color.White.copy(alpha = if (dark) 0.05f else 0.42f)
-                        )
-                    )
-                }
-            )
-            .background(
-                Brush.verticalGradient(
-                    0f to Color.White.copy(alpha = if (enabled && (primary || danger)) 0.28f else 0.18f),
-                    0.48f to Color.Transparent,
-                    1f to Color.Transparent
-                ),
-                shape
-            )
-            .border(
-                1.dp,
-                Brush.verticalGradient(
-                    listOf(
-                        Color.White.copy(alpha = if (enabled && (primary || danger)) 0.52f else if (dark) 0.20f else 0.92f),
-                        Color.White.copy(alpha = if (enabled && (primary || danger)) 0.16f else if (dark) 0.08f else 0.45f)
-                    )
-                ),
-                shape
-            )
-            .padding(horizontal = 20.dp),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically
+        modifier.heightIn(min = 52.dp)
+            .then(when {
+                triggerOnPress -> Modifier.pressAction(enabled, onClick)
+                scaleOnPress -> Modifier.bounceClick(enabled, onClick)
+                else -> Modifier.pressFade(enabled, onClick)
+            })
+            .clip(CircleShape).background(background)
+            .padding(horizontal = 14.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center
     ) {
         if (icon != null) {
-            Icon(icon, contentDescription = null, tint = contentColor, modifier = Modifier.size(18.dp))
+            Icon(icon, null, tint = ink, modifier = Modifier.size(19.dp))
             Spacer(Modifier.width(7.dp))
         }
-        Text(text, style = MaterialTheme.typography.labelLarge, color = contentColor)
+        Text(text, style = MaterialTheme.typography.labelLarge, color = ink,
+            textAlign = TextAlign.Center, fontSize = 15.sp)
     }
 }
 
@@ -476,20 +253,22 @@ fun GlassTextField(
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default
 ) {
     val accent = accentColor()
-    val dark = isAppDark()
-    val shape = RoundedCornerShape(12.dp)
+    val shape = RoundedCornerShape(15.dp)
     var focused by remember { mutableStateOf(false) }
     val requester = remember { BringIntoViewRequester() }
+    var field by remember { mutableStateOf(IntSize.Zero) }
     val density = LocalDensity.current
     // 键盘高度变化期间先别滚，等 insets 停稳再滚，避免和弹出动画抢着动
     val imeBottom = WindowInsets.ime.getBottom(density)
-    LaunchedEffect(focused, imeBottom) {
+    LaunchedEffect(focused, imeBottom, field) {
         if (!focused) return@LaunchedEffect
         delay(70)
-        runCatching { requester.bringIntoView() }
+        val space = with(density) { 32.dp.toPx() }
+        val rect = Rect(0f, 0f, field.width.toFloat(), field.height + space)
+        requester.bringIntoView(rect)
     }
 
-    Column(modifier.fillMaxWidth().bringIntoViewRequester(requester)) {
+    Column(modifier.fillMaxWidth().onSizeChanged { field = it }.bringIntoViewRequester(requester)) {
         Text(
             label,
             style = MaterialTheme.typography.bodySmall,
@@ -503,26 +282,15 @@ fun GlassTextField(
             textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
             cursorBrush = SolidColor(accent),
             visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
-            keyboardOptions = keyboardOptions,
+            keyboardOptions = if (secret && keyboardOptions == KeyboardOptions.Default) KeyboardOptions(
+                keyboardType = androidx.compose.ui.text.input.KeyboardType.Password, autoCorrectEnabled = false
+            ) else keyboardOptions,
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = if (singleLine) 48.dp else 96.dp)
+                .heightIn(min = if (singleLine) 48.dp else 64.dp)
                 .clip(shape)
-                .background(fillColor().copy(alpha = if (dark) 0.80f else 0.55f), shape)
-                .background(
-                    Brush.verticalGradient(
-                        listOf(
-                            Color.White.copy(alpha = if (dark) 0.06f else 0.45f),
-                            Color.Transparent
-                        )
-                    ),
-                    shape
-                )
-                .border(
-                    if (focused) 1.5.dp else 1.dp,
-                    if (focused) accent else if (dark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.06f),
-                    shape
-                )
+                .background(fillColor(), shape)
+                .border(1.25.dp, if (focused) accent else Color.Transparent, shape)
                 .onFocusChanged { focused = it.isFocused }
                 .padding(horizontal = 14.dp, vertical = 13.dp),
             decorationBox = { inner ->
@@ -531,7 +299,7 @@ fun GlassTextField(
                         Text(
                             hint,
                             style = MaterialTheme.typography.bodyMedium,
-                            color = mutedTextColor().copy(alpha = 0.75f)
+                            color = mutedTextColor()
                         )
                     }
                     inner()
@@ -541,37 +309,30 @@ fun GlassTextField(
     }
 }
 
-/** 开关：蓝色是已开启，白色/浅灰是已关闭，全 App 保持同一套颜色语义。 */
+/** 48dp 触控区和独立的滑块位置动画。 */
 @Composable
 fun GlassSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
-    val dark = isAppDark()
-    val accent = accentColor()
     val haptics = LocalHapticFeedback.current
     val bg by animateColorAsState(
-        targetValue = if (checked) accent else if (dark) Color(0xFF2C2D32) else Color(0xFFE9EAEE),
-        animationSpec = tween(110),
-        label = "switchTrack"
+        if (checked) actionColor() else if (isAppDark()) Color(0xFF343B4A) else Color(0xFFC4CDDD),
+        tween(160), label = "track"
     )
-    val thumb by animateColorAsState(
-        targetValue = if (checked) Color.White else if (dark) Color(0xFFD8DAE0) else Color.White,
-        animationSpec = tween(110),
-        label = "switchThumb"
-    )
-    Switch(
-        checked = checked,
-        onCheckedChange = {
+    val pos = animateFloatAsState(if (checked) 1f else 0f,
+        spring(dampingRatio = 0.85f, stiffness = 720f), label = "thumb")
+    Box(Modifier.size(48.dp).toggleable(
+        value = checked,
+        interactionSource = remember { MutableInteractionSource() },
+        indication = null, role = Role.Switch,
+        onValueChange = {
             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
             onCheckedChange(it)
-        },
-        colors = SwitchDefaults.colors(
-            checkedThumbColor = thumb,
-            checkedTrackColor = bg,
-            checkedBorderColor = Color.Transparent,
-            uncheckedThumbColor = thumb,
-            uncheckedTrackColor = bg,
-            uncheckedBorderColor = Color.Transparent
-        )
-    )
+        }
+    ), contentAlignment = Alignment.CenterEnd) {
+        Box(Modifier.size(43.dp, 26.dp).clip(CircleShape).background(bg).padding(3.dp)) {
+            Box(Modifier.size(20.dp).graphicsLayer { translationX = pos.value * 17.dp.toPx() }
+                .clip(CircleShape).background(Color.White))
+        }
+    }
 }
 
 /**
@@ -660,8 +421,8 @@ fun Modifier.bounceClick(enabled: Boolean = true, onClick: () -> Unit): Modifier
     val haptics = LocalHapticFeedback.current
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (pressed && enabled) 0.955f else 1f,
-        animationSpec = spring(dampingRatio = 0.72f, stiffness = 780f),
+        targetValue = if (pressed && enabled) 0.971f else 1f,
+        animationSpec = spring(dampingRatio = 0.84f, stiffness = 670f),
         label = "press"
     )
     val alpha by animateFloatAsState(
@@ -759,6 +520,7 @@ fun Modifier.pressFade(enabled: Boolean = true, onClick: () -> Unit): Modifier {
  */
 @Composable
 fun Modifier.pressAction(enabled: Boolean = true, onPress: () -> Unit): Modifier {
+    val callback by androidx.compose.runtime.rememberUpdatedState(onPress)
     var pressed by remember { mutableStateOf(false) }
     val haptics = LocalHapticFeedback.current
     val alpha by animateFloatAsState(
@@ -777,13 +539,16 @@ fun Modifier.pressAction(enabled: Boolean = true, onPress: () -> Unit): Modifier
             scaleX = scale
             scaleY = scale
         }
+        .semantics {
+            if (enabled) onClick { onPress(); true }
+        }
         .pointerInput(enabled, haptics) {
             awaitEachGesture {
                 awaitFirstDown(requireUnconsumed = false)
                 if (!enabled) return@awaitEachGesture
                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 pressed = true
-                onPress()
+                callback()
                 // 之后只等抬手，用来恢复按压反馈
                 do {
                     val event = awaitPointerEvent()
@@ -799,21 +564,22 @@ fun Modifier.pressAction(enabled: Boolean = true, onPress: () -> Unit): Modifier
 @Composable
 fun sheetColor(): Color = cardColor()
 
-val SheetShape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)
+val SheetShape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun InfoSheet(title: String, body: String, onDismiss: () -> Unit) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
+        scrimColor = androidx.compose.ui.graphics.Color.Black.copy(alpha = .23f),
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = sheetColor(),
         shape = SheetShape,
-        dragHandle = { BottomSheetDefaults.DragHandle() }
+        dragHandle = { SheetHandle() }
     ) {
         Column(
-            Modifier
+            signalSheetModifier()
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 24.dp)

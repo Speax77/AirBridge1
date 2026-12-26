@@ -9,6 +9,11 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.mutableStateOf
+import androidx.lifecycle.lifecycleScope
+import com.airbridge.relay.classic.AirBridgeTheme as ClassicTheme
+import com.airbridge.relay.classic.MainScreen as ClassicScreen
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import com.airbridge.relay.core.AppGraph
 import com.airbridge.relay.i18n.AppLanguage
 import com.airbridge.relay.service.RelayService
@@ -38,20 +43,42 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         applyHighRefreshRate()
         // 从前台启动服务，符合 Android 12+ 的后台启动限制；关闭监听时不自动拉起
-        if (AppGraph.settings.listening) {
-            runCatching { RelayService.start(this) }
-        }
+        RelayService.ensureRunning(this)
+        val minimal = AppGraph.settings.minimalMode
         setContent {
-            AirBridgeTheme {
-                ProvideSmoothBringIntoView {
-                    MainScreen(
-                        focusReceivedId = focusReceivedId.value,
-                        onFocusConsumed = { focusReceivedId.value = null },
-                        transferLink = focusTransferLink.value,
-                        onTransferLinkConsumed = { focusTransferLink.value = null }
-                    )
+            ProvideSmoothBringIntoView {
+                if (minimal) {
+                    ClassicTheme {
+                        ClassicScreen(
+                            onMinimalModeChange = ::switchInterface,
+                            focusReceivedId = focusReceivedId.value,
+                            onFocusConsumed = { focusReceivedId.value = null },
+                            transferLink = focusTransferLink.value,
+                            onTransferLinkConsumed = { focusTransferLink.value = null }
+                        )
+                    }
+                } else {
+                    AirBridgeTheme {
+                        MainScreen(
+                            onMinimalModeChange = ::switchInterface,
+                            focusReceivedId = focusReceivedId.value,
+                            onFocusConsumed = { focusReceivedId.value = null },
+                            transferLink = focusTransferLink.value,
+                            onTransferLinkConsumed = { focusTransferLink.value = null }
+                        )
+                    }
                 }
             }
+        }
+    }
+
+    private fun switchInterface(minimal: Boolean) {
+        if (isFinishing || isDestroyed || minimal == AppGraph.settings.minimalMode) return
+        AppGraph.settings.minimalMode = minimal
+        lifecycleScope.launch {
+            // 开关滑动完成后重启主界面。新任务不继承旧布局的导航栈，也不终止后台服务。
+            delay(170)
+            if (!isFinishing) startActivity(Intent.makeRestartActivityTask(componentName))
         }
     }
 

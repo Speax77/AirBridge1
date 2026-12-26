@@ -159,7 +159,12 @@ class SettingsRepository(context: Context) {
     /** 接收端是不是安卓手机：呼叫转移等页面据此把「iPhone」换成「另一台手机」。 */
     val receiverIsAndroid: Boolean get() = receiverPlatform == "android"
 
-    var themeMode: ThemeMode = read(KEY_THEME_MODE, ThemeMode.SYSTEM)
+    // 两套界面共用同一份数据。只在主界面创建时选择布局，切换不重载业务配置。
+    var minimalMode: Boolean
+        get() = prefs.getBoolean(KEY_MINIMAL_MODE, false)
+        set(enabled) { prefs.edit().putBoolean(KEY_MINIMAL_MODE, enabled).apply() }
+
+    var themeMode: ThemeMode = read(KEY_THEME_MODE, ThemeMode.DARK)
         private set
 
     /** 界面语言：zh / en / ja / ko / es / fr / de / ru / pt，由 AppLanguage 负责应用与翻译。 */
@@ -321,6 +326,7 @@ class SettingsRepository(context: Context) {
         const val KEY_RECEIVER = "receiver"
         const val KEY_RECEIVER_ROLE = "receiver_role"
         const val KEY_RECEIVER_PLATFORM = "receiver_platform"
+        const val KEY_MINIMAL_MODE = "minimal_mode"
         const val KEY_THEME_MODE = "theme_mode"
         const val KEY_LANGUAGE = "language"
         const val KEY_INSTALL_ID = "install_id"

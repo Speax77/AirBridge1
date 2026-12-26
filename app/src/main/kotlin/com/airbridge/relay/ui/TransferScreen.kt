@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -41,8 +40,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -59,7 +58,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.airbridge.relay.transfer.OutboxFile
@@ -72,12 +70,11 @@ import com.airbridge.relay.transfer.SharedFile
 import com.airbridge.relay.transfer.TransferClient
 import com.airbridge.relay.transfer.TransferFileOpener
 import com.airbridge.relay.transfer.TransferLink
-import com.airbridge.relay.transfer.TransferProgress
 import com.airbridge.relay.transfer.TransferServer
 import com.airbridge.relay.transfer.UploadProgress
+import java.util.Locale
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
-import java.util.Locale
 
 /**
  * 局域网传输：开启后出示二维码，另一台手机扫码即可双向传文件。
@@ -201,14 +198,11 @@ fun TransferScreen(
     }
 
     Column(Modifier.fillMaxSize()) {
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 22.dp, end = 22.dp, top = 10.dp, bottom = 32.dp)
+        SignalList(
+            modifier = Modifier.fillMaxSize()
         ) {
-            item { PageHeader("传输") }
-
             item {
-                Spacer(Modifier.height(20.dp))
+                Spacer(Modifier.height(9.dp))
                 when (val client = clientState) {
                     is TransferClient.State.Idle -> HostHero(
                         state = state,
@@ -249,7 +243,7 @@ fun TransferScreen(
                         onPick = { hostPicker.launch(arrayOf("*/*")) }
                     )
                 }
-                item {
+                if (receivedFiles.isNotEmpty() || uploadProgress != null || state is TransferServer.State.Running) item {
                     hostReceivedSection(
                         receivedFiles = receivedFiles,
                         uploadProgress = uploadProgress,
@@ -435,15 +429,7 @@ private fun hostSharedSection(
             )
         }
         Spacer(Modifier.height(10.dp))
-        if (sharedFiles.isEmpty()) {
-            GlassCard(padding = PaddingValues(horizontal = 16.dp, vertical = 16.dp)) {
-                Text(
-                    "还没有共享文件。点右上角「选择文件」，选中的文件会出现在另一台设备的浏览器里，点一下就能下载。",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = mutedTextColor()
-                )
-            }
-        } else {
+        if (sharedFiles.isNotEmpty()) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 sharedFiles.forEach { file ->
                     SharedFileTile(file) { TransferServer.removeSharedFile(file.id) }
@@ -470,7 +456,7 @@ private fun hostReceivedSection(
         if (receivedFiles.isEmpty() && uploadProgress == null) {
             GlassCard(padding = PaddingValues(horizontal = 16.dp, vertical = 16.dp)) {
                 Text(
-                    "另一台设备传过来的文件会出现在这里，并自动保存到「下载 / AirBridge」，点一下就能打开或安装。",
+                    "文件保存到「下载 / AirBridge」",
                     style = MaterialTheme.typography.bodySmall,
                     color = mutedTextColor()
                 )
@@ -505,59 +491,28 @@ private fun HostHero(
         else -> mutedTextColor()
     }
 
-    GlassCard(padding = PaddingValues(18.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier
-                    .size(42.dp)
-                    .clip(RoundedCornerShape(13.dp))
-                    .background(accentColor().copy(alpha = 0.12f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    Icons.Rounded.Wifi,
-                    contentDescription = null,
-                    tint = if (active) accentColor() else mutedTextColor(),
-                    modifier = Modifier.size(21.dp)
-                )
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        if (state is TransferServer.State.Stopped || state is TransferServer.State.Starting) {
+            Text("局域网传文件", style = MaterialTheme.typography.headlineSmall)
+            Spacer(Modifier.height(9.dp))
+        } else {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                StatusDot(statusColor, pulsing = active)
+                Spacer(Modifier.width(10.dp))
+                Text(statusText, style = MaterialTheme.typography.titleSmall)
             }
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text("局域网传文件", style = MaterialTheme.typography.titleMedium)
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    statusText,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = statusColor
-                )
-            }
+            Spacer(Modifier.height(18.dp))
         }
-
-        Spacer(Modifier.height(14.dp))
-
         when (state) {
             is TransferServer.State.Stopped -> {
-                Text(
-                    "两台手机连同一个 Wi-Fi，一台开启后出示二维码，另一台扫码就能双向传照片、视频和文件；文件不经过任何服务器。",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = mutedTextColor()
-                )
-                Spacer(Modifier.height(14.dp))
-                GlassButton(
-                    text = "开启局域网传输",
-                    onClick = onStart,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Spacer(Modifier.height(10.dp))
-                GlassButton(
-                    text = "扫码连接另一台手机",
-                    onClick = onScan,
-                    modifier = Modifier.fillMaxWidth(),
-                    primary = false,
-                    icon = Icons.Rounded.QrCodeScanner
-                )
+                Text("连接同一 Wi-Fi，一台出示二维码，另一台扫码。", style = MaterialTheme.typography.bodyMedium,
+                    color = mutedTextColor(), textAlign = TextAlign.Center)
+                Spacer(Modifier.height(30.dp))
+                GlassButton("开启局域网传输", onStart, Modifier.fillMaxWidth(), icon = Icons.Rounded.Wifi)
+                Spacer(Modifier.height(12.dp))
+                GlassButton("扫码连接另一台手机", onScan, Modifier.fillMaxWidth(), primary = false, icon = Icons.Rounded.QrCodeScanner)
+                Spacer(Modifier.height(22.dp))
             }
-
             is TransferServer.State.Starting -> {
                 Text(
                     "正在准备局域网地址…",
@@ -621,9 +576,7 @@ private fun HostHero(
                     Column(
                         Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(fillColor())
-                            .padding(horizontal = 14.dp, vertical = 12.dp)
+                            .padding(vertical = 5.dp)
                     ) {
                         Text(
                             "也可以手动连接",

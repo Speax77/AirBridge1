@@ -6,11 +6,9 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -19,17 +17,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Shield
-import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -43,7 +39,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -198,105 +193,21 @@ fun backgroundGuideComplete(snapshot: Perms.Snapshot, confirmed: Set<String>): B
     return done >= total
 }
 
-/** 首页的后台保活 / 放行卡片：保活状态与放行进度合在同一张卡片里，完成后不再显示「去设置」。 */
-@Composable
-fun BackgroundKeepAliveCard(
-    done: Int,
-    total: Int,
-    serviceWarning: Boolean,
-    huaweiLike: Boolean,
-    onClick: () -> Unit
-) {
-    val ready = done >= total && !serviceWarning
-    val tint = when {
-        serviceWarning -> SystemOrange
-        ready -> SystemGreen
-        else -> accentColor()
-    }
-    val title = when {
-        serviceWarning && huaweiLike -> "鸿蒙服务可能被回收"
-        serviceWarning -> "后台服务未运行"
-        ready -> "后台保活已放行"
-        else -> "后台保活与放行"
-    }
-    val subtitle = when {
-        serviceWarning -> "按步骤检查后台权限，避免锁屏后掉服务"
-        ready -> "后台权限清单已全部确认，点开可查看步骤"
-        else -> "还有后台项未放行，熄屏后可能不转发、亮屏才补发"
-    }
-    GlassCard(
-        onClick = onClick,
-        padding = PaddingValues(horizontal = 16.dp, vertical = 14.dp)
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier
-                    .size(42.dp)
-                    .clip(RoundedCornerShape(13.dp))
-                    .background(tint.copy(alpha = 0.12f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    Icons.Rounded.Shield,
-                    contentDescription = null,
-                    tint = tint,
-                    modifier = Modifier.size(21.dp)
-                )
-            }
-            Spacer(Modifier.width(13.dp))
-            Column(Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.titleMedium)
-                Spacer(Modifier.height(3.dp))
-                Text(
-                    subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            Spacer(Modifier.width(8.dp))
-            if (ready) {
-                Icon(
-                    Icons.Rounded.CheckCircle,
-                    contentDescription = "已完成",
-                    tint = SystemGreen,
-                    modifier = Modifier.size(20.dp)
-                )
-            } else {
-                Text(
-                    "$done / $total",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = tint,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(tint.copy(alpha = 0.12f))
-                        .padding(horizontal = 9.dp, vertical = 4.dp)
-                )
-            }
-            Spacer(Modifier.width(4.dp))
-            Icon(
-                Icons.Rounded.ChevronRight,
-                contentDescription = null,
-                tint = mutedTextColor().copy(alpha = 0.6f),
-                modifier = Modifier.size(18.dp)
-            )
-        }
-    }
-}
-
 /** 首页点开后台保活卡片后的底部弹层，直接复用自动识别的逐项权限清单。 */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BackgroundGuideSheet(onDismiss: () -> Unit, onPermissionChanged: () -> Unit = {}) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
+        scrimColor = androidx.compose.ui.graphics.Color.Black.copy(alpha = .23f),
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = sheetColor(),
         shape = SheetShape,
-        dragHandle = { BottomSheetDefaults.DragHandle() }
+        dragHandle = { SheetHandle() }
     ) {
         Column(
-            Modifier
+            signalSheetModifier()
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 24.dp)
@@ -610,20 +521,7 @@ private fun PermissionStepCard(
     actions: List<StepChip> = emptyList()
 ) {
     val accent = accentColor()
-    val shape = RoundedCornerShape(16.dp)
-    val background = when {
-        done -> SystemGreen.copy(alpha = 0.08f)
-        current -> accent.copy(alpha = 0.10f)
-        else -> fillColor().copy(alpha = 0.78f)
-    }
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .background(background)
-            .then(if (current) Modifier.border(1.dp, accent.copy(alpha = 0.32f), shape) else Modifier)
-            .padding(13.dp)
-    ) {
+    Column(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
         Row(verticalAlignment = Alignment.Top) {
             Box(
                 Modifier
@@ -650,24 +548,12 @@ private fun PermissionStepCard(
             }
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
-                if (current || badge != null) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        if (current) {
-                            StepTag("下一步", accent, accent.copy(alpha = 0.12f))
-                        }
-                        if (badge != null) {
-                            StepTag(badge, mutedTextColor(), fillColor())
-                        }
-                    }
-                    Spacer(Modifier.height(6.dp))
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(title ?: badge.orEmpty(), style = MaterialTheme.typography.titleSmall,
+                        modifier = Modifier.weight(1f))
+                    if (current) Text("下一步", color = accent, style = MaterialTheme.typography.labelSmall)
                 }
-                if (title != null) {
-                    Text(title, style = MaterialTheme.typography.titleSmall)
-                    Spacer(Modifier.height(3.dp))
-                }
+                Spacer(Modifier.height(6.dp))
                 if (statusLines.isNotEmpty()) {
                     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         statusLines.forEach { line ->
@@ -728,19 +614,6 @@ private fun PermissionStepCard(
             }
         }
     }
-}
-
-@Composable
-private fun StepTag(text: String, color: Color, background: Color) {
-    Text(
-        text,
-        style = MaterialTheme.typography.labelSmall,
-        color = color,
-        modifier = Modifier
-            .clip(RoundedCornerShape(999.dp))
-            .background(background)
-            .padding(horizontal = 7.dp, vertical = 3.dp)
-    )
 }
 
 @Composable

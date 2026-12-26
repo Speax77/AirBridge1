@@ -3,17 +3,14 @@ package com.airbridge.relay.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -40,7 +37,7 @@ import com.airbridge.relay.telephony.CallForwardingManager
 import com.airbridge.relay.util.DeviceOem
 
 @Composable
-fun CallForwardScreen(revision: Long, onBack: () -> Unit) {
+fun CallForwardScreen(revision: Long) {
     val context = LocalContext.current
     val config = remember(revision) { AppGraph.settings.callForward }
     val active = remember(revision) { AppGraph.settings.callForwardActive }
@@ -110,36 +107,11 @@ fun CallForwardScreen(revision: Long, onBack: () -> Unit) {
         }
     }
 
-    LazyColumn(
+    SignalList(
         modifier = Modifier
             .fillMaxSize()
-            .imePadding(),
-        contentPadding = PaddingValues(start = 22.dp, end = 22.dp, top = 10.dp, bottom = 32.dp)
+            .imePadding()
     ) {
-        item {
-            Row(
-                Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    Modifier
-                        .size(48.dp)
-                        .clip(CircleShape)
-                        .pressFade { onBack() },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        Icons.AutoMirrored.Rounded.ArrowBack,
-                        contentDescription = "返回",
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
-                Spacer(Modifier.width(4.dp))
-                Text("呼叫转移", style = MaterialTheme.typography.headlineMedium)
-            }
-        }
-
         item {
             Spacer(Modifier.height(14.dp))
             Text(
@@ -166,25 +138,10 @@ fun CallForwardScreen(revision: Long, onBack: () -> Unit) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    GlassChip(
-                        text = "无应答",
-                        selected = config.mode == CallForwardConfig.MODE_NO_ANSWER,
-                        onClick = {
-                            AppGraph.settings.updateCallForward {
-                                it.copy(mode = CallForwardConfig.MODE_NO_ANSWER)
-                            }
-                        }
-                    )
-                    GlassChip(
-                        text = "无条件",
-                        selected = config.mode == CallForwardConfig.MODE_ALWAYS,
-                        onClick = {
-                            AppGraph.settings.updateCallForward {
-                                it.copy(mode = CallForwardConfig.MODE_ALWAYS)
-                            }
-                        }
-                    )
+                Segment(listOf("无应答", "无条件"), if (config.mode == CallForwardConfig.MODE_NO_ANSWER) 0 else 1) { index ->
+                    AppGraph.settings.updateCallForward {
+                        it.copy(mode = if (index == 0) CallForwardConfig.MODE_NO_ANSWER else CallForwardConfig.MODE_ALWAYS)
+                    }
                 }
                 Spacer(Modifier.height(8.dp))
                 Text(
