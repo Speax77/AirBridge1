@@ -27,7 +27,7 @@ class BarkSender : Sender {
         ParamSpec(
             "encrypt_key",
             "加密密钥",
-            "在 Bark App 的「推送加密」里设置相同的 KEY，模式选 GCM；推荐 32 位（AES-256），16 或 24 位对应 AES-128 / AES-192。留空则明文发送",
+            "与 Bark「推送加密」的 KEY 一致，推荐 32 位，留空明文发送",
             required = false,
             secret = true
         ),
@@ -42,11 +42,14 @@ class BarkSender : Sender {
         ParamSpec(
             "ttl",
             "自动过期时间",
-            "单位秒，例如填 300 表示 5 分钟后自动从 Bark 历史移除；需要开启历史记录",
+            "单位秒，例如 300 表示 5 分钟后自动移除",
             required = false,
             input = ParamInput.NUMBER
         )
     )
+
+    override fun isEncrypted(config: ChannelConfig): Boolean =
+        config.params["encrypt_key"].orEmpty().isNotBlank()
 
     override fun guide() = listOf(
         GuideStep("在 iPhone 上打开 App Store，搜索「Bark」并安装（免费）。"),

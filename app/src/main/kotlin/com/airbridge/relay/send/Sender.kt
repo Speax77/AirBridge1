@@ -65,5 +65,8 @@ interface Sender {
     fun isConfigured(config: ChannelConfig): Boolean =
         params().filter { it.required }.all { !config.params[it.key].isNullOrBlank() }
 
+    /** 是否启用了内容加密，通道列表会显示一把小锁。 */
+    fun isEncrypted(config: ChannelConfig): Boolean = false
+
     suspend fun send(context: Context, event: RelayEvent, config: ChannelConfig): SendResult
 }

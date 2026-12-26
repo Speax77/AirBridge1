@@ -1,5 +1,7 @@
 package com.airbridge.relay.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -13,6 +15,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
@@ -23,6 +27,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Computer
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Mail
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material3.BottomSheetDefaults
@@ -40,8 +45,12 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.airbridge.relay.core.AppGraph
 import com.airbridge.relay.core.MessageQueue
@@ -123,7 +132,18 @@ private fun ChannelRow(
         )
         Spacer(Modifier.width(13.dp))
         Column(Modifier.weight(1f)) {
-            Text(sender.displayName, style = MaterialTheme.typography.bodyLarge)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(sender.displayName, style = MaterialTheme.typography.bodyLarge)
+                if (sender.isEncrypted(config)) {
+                    Spacer(Modifier.width(5.dp))
+                    Icon(
+                        Icons.Rounded.Lock,
+                        contentDescription = null,
+                        tint = mutedTextColor(),
+                        modifier = Modifier.size(13.dp)
+                    )
+                }
+            }
             Text(
                 when {
                     config.enabled -> "已启用"
@@ -169,9 +189,15 @@ private fun ChannelSheet(
         // 清洗过的值回填到输入框，让用户看到实际存的是什么
         val changed = params.filter { (paramKey, value) -> value != values[paramKey] }
         if (changed.isNotEmpty()) {
+            // 只去掉首尾空格时不弹「已取出」提示，避免加密密钥等普通字段被误报成提取成功
+            val noteKey = changed.keys.firstOrNull { key ->
+                params.getValue(key) != values[key].orEmpty().trim()
+            }
             values.putAll(changed)
-            val label = sender.params().firstOrNull { it.key == changed.keys.first() }?.label
-            extractedNote = label?.let { "已从粘贴的内容里取出「$it」" }
+            extractedNote = noteKey?.let { key ->
+                sender.params().firstOrNull { it.key == key }?.label
+                    ?.let { "已从粘贴的内容里取出「$it」" }
+            }
         }
         return ChannelConfig(sender.id, enabled, params)
     }
@@ -252,29 +278,14 @@ private fun ChannelSheet(
             } else {
                 sender.params().forEach { spec ->
                     if (spec.kind == ParamKind.SWITCH) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(Modifier.weight(1f)) {
-                                Text(spec.label, style = MaterialTheme.typography.bodyMedium)
-                                if (spec.hint.isNotBlank()) {
-                                    Spacer(Modifier.height(2.dp))
-                                    Text(
-                                        spec.hint,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-                            Spacer(Modifier.width(12.dp))
-                            val checked = values[spec.key].orEmpty().let { it.isEmpty() || it == "1" }
-                            GlassSwitch(
-                                checked = checked,
-                                onCheckedChange = { values[spec.key] = if (it) "1" else "0" }
-                            )
-                        }
-                        Spacer(Modifier.height(14.dp))
+                        val checked = values[spec.key].orEmpty().let { it.isEmpty() || it == "1" }
+                        ParamSwitchField(
+                            label = spec.label,
+                            hint = spec.hint,
+                            checked = checked,
+                            onCheckedChange = { values[spec.key] = if (it) "1" else "0" }
+                        )
+                        Spacer(Modifier.height(12.dp))
                     } else {
                         GlassTextField(
                             value = values[spec.key].orEmpty(),
@@ -289,7 +300,12 @@ private fun ChannelSheet(
                             },
                             label = if (spec.required) spec.label else "${spec.label}（可选）",
                             hint = spec.hint,
-                            secret = spec.secret
+                            secret = spec.secret,
+                            keyboardOptions = if (spec.input == ParamInput.NUMBER) {
+                                KeyboardOptions(keyboardType = KeyboardType.Number)
+                            } else {
+                                KeyboardOptions.Default
+                            }
                         )
                         Spacer(Modifier.height(10.dp))
                     }
@@ -380,4 +396,63 @@ private fun senderIcon(id: String): ImageVector = when (id) {
     "desktop" -> Icons.Rounded.Computer
     "email" -> Icons.Rounded.Mail
     else -> Icons.Rounded.Link
+}
+
+/** 开关型参数：沿用输入框的标签 + 玻璃底样式，左边显示开关状态，右侧是开关。 */
+@Composable
+private fun ParamSwitchField(
+    label: String,
+    hint: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    val dark = isAppDark()
+    val shape = RoundedCornerShape(12.dp)
+    Column(Modifier.fillMaxWidth()) {
+        Text(
+            label,
+            style = MaterialTheme.typography.bodySmall,
+            color = mutedTextColor(),
+            modifier = Modifier.padding(start = 2.dp, bottom = 6.dp)
+        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(shape)
+                .background(fillColor().copy(alpha = if (dark) 0.80f else 0.55f), shape)
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            Color.White.copy(alpha = if (dark) 0.06f else 0.45f),
+                            Color.Transparent
+                        )
+                    ),
+                    shape
+                )
+                .border(
+                    1.dp,
+                    if (dark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.06f),
+                    shape
+                )
+                .padding(start = 14.dp, end = 8.dp, top = 4.dp, bottom = 4.dp)
+        ) {
+            Text(
+                if (checked) "已开启" else "已关闭",
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f)
+            )
+            GlassSwitch(checked = checked, onCheckedChange = onCheckedChange)
+        }
+        if (hint.isNotBlank()) {
+            Spacer(Modifier.height(6.dp))
+            Text(
+                hint,
+                style = MaterialTheme.typography.bodySmall,
+                color = mutedTextColor().copy(alpha = 0.85f),
+                modifier = Modifier.padding(horizontal = 2.dp)
+            )
+        }
+    }
 }
