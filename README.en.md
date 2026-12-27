@@ -27,6 +27,8 @@ Forward **SMS / verification codes / app notifications / missed calls** from an 
 
 ## What's new in 0.15.20
 
+[Download the 0.15.20 APK](https://github.com/mixsad/AirBridge/releases/download/v0.15.20/AirBridge-debug.apk) · [Desktop packages and checksums](https://github.com/mixsad/AirBridge/releases/tag/v0.15.20)
+
 - AirBridge now installs on **Android 5.0 and later**, including Android 7. On Android 5.0 through 7.1, confirm call forwarding changes in the dialer. Scheduled switching requires Android 8.0 or later.
 - **Quiet hours** can repeat on workdays, rest days, weekdays, weekends or specific days of the week. Existing schedules still run daily. Overnight intervals follow the day they start.
 - Workdays and rest days account for mainland China's holidays and weekend workdays for 2025–2027 offline. Other years use Monday through Friday as workdays.
@@ -113,8 +115,8 @@ Download from [GitHub Releases](https://github.com/mixsad/AirBridge/releases) (`
 - Desktop: `mac-arm64` (Apple silicon), `mac-x64` (Intel Macs), `win-x64` (Windows 64-bit).
 
 > **Upgrading from an older version? The previous domain is gone.**
-> Versions 0.15.14 and earlier cannot update in-app: open **https://airbridge.traesite.cn** in your phone browser and install 0.15.20 over the top once (your data stays).
-> Versions 0.15.15 and later can update directly from Settings → Version → Check for updates.
+> On 0.15.14 and earlier, [download the 0.15.20 APK](https://github.com/mixsad/AirBridge/releases/download/v0.15.20/AirBridge-debug.apk) in your phone browser and install it over the existing app.
+> On 0.15.15 and later, use Settings → Version → Check for updates. If 0.15.20 is not yet listed, use the same link for a manual upgrade.
 
 In-app update on 0.15.15+: fetch the latest GitHub Release → tap “Download and install” → the APK is downloaded from the official site → signature verified → system installer opens (the first time you'll be asked to allow “install unknown apps”).
 The desktop app checks for updates under Settings → Version & updates, verifies the package and replaces itself on restart.
@@ -123,7 +125,7 @@ The desktop app checks for updates under Settings → Version & updates, verifie
 
 ### 1. Install on the Android phone
 
-Download the APK from the [website](https://airbridge.traesite.cn) or [Releases](https://github.com/mixsad/AirBridge/releases), or build it yourself:
+[Download the APK for Android 5.0 and later](https://github.com/mixsad/AirBridge/releases/download/v0.15.20/AirBridge-debug.apk) or build it with the commands below.
 
 ```bash
 bash scripts/build.sh        # output: dist/AirBridge-debug.apk

@@ -27,6 +27,8 @@
 
 ## 0.15.20 新版变化
 
+[下载 0.15.20 安卓安装包](https://github.com/mixsad/AirBridge/releases/download/v0.15.20/AirBridge-debug.apk) · [电脑端和校验文件](https://github.com/mixsad/AirBridge/releases/tag/v0.15.20)
+
 - **旧手机支持**扩展到 Android 5.0 及以上，修复 Android 7 无法安装的问题。Android 5.0 至 7.1 需要在拨号界面确认呼叫转移操作，暂不支持定时开关。
 - **免打扰**新增法定工作日、休息日、周一至周五、周末和自选星期。原有规则仍每天生效。跨午夜的时段按开始当天判断。
 - 法定工作日和休息日使用中国大陆 2025 至 2027 年放假及调休安排，其他年份按周一至周五为工作日。
@@ -120,8 +122,8 @@
 - 电脑端：`mac-arm64`（Apple 芯片）、`mac-x64`（Intel Mac）、`win-x64`（Windows 64 位）。
 
 > **从旧版本升级？之前的域名已经停用。**
-> 0.15.14 及更早版本无法在 App 内更新：请用手机浏览器打开 **https://airbridge.traesite.cn** 下载 0.15.20 覆盖安装一次（数据不会丢失）。
-> 0.15.15 及以后版本可以直接在「设置 → 版本 → 检查更新」里下载并安装。
+> 0.15.14 及更早版本无法在 App 内更新：请用手机浏览器[下载 0.15.20 APK](https://github.com/mixsad/AirBridge/releases/download/v0.15.20/AirBridge-debug.apk) 并直接覆盖安装，无需卸载旧版。
+> 0.15.15 及以后版本可在「设置 → 版本 → 检查更新」查看已推送的版本。若还没有看到 0.15.20，也可用上方链接手动升级。
 
 0.15.15+ 的应用内更新流程：读取 GitHub 最新 Release → 点「下载并安装」→ 从官网直接下载 APK → 校验签名 → 拉起系统安装器（首次需要允许「安装未知应用」）。
 电脑端在「设置 → 版本与更新」里检查更新，下载并校验后自动替换重启。
@@ -130,7 +132,7 @@
 
 ### 1. 装到安卓手机
 
-从 [官网](https://airbridge.traesite.cn) 或 [Releases](https://github.com/mixsad/AirBridge/releases) 下载 APK，或自己构建：
+[直接下载 Android 5.0 及以上版本的 APK](https://github.com/mixsad/AirBridge/releases/download/v0.15.20/AirBridge-debug.apk)，也可以用以下命令自行构建。
 
 ```bash
 bash scripts/build.sh        # 产物：dist/AirBridge-debug.apk
