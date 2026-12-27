@@ -22,7 +22,7 @@ class BarkSender : Sender {
     override val description = "iPhone 推送，验证码自动进剪贴板"
 
     override fun params() = listOf(
-        ParamSpec("device_key", "Device Key", "Bark App 首页显示的密钥", secret = true),
+        ParamSpec("device_key", "Device Key", "Bark 首页的密钥；可粘贴「地址和密钥」或整条推送地址", secret = true),
         ParamSpec("server", "服务器地址", "默认 https://api.day.app，可填自建地址", required = false),
         ParamSpec(
             "encrypt_key",
@@ -53,7 +53,7 @@ class BarkSender : Sender {
 
     override fun guide() = listOf(
         GuideStep("在 iPhone 上打开 App Store，搜索「Bark」并安装（免费）。"),
-        GuideStep("打开 Bark，首页那串字符就是 Device Key，点一下复制。"),
+        GuideStep("打开 Bark，点首页「复制」旁边的菜单，选「复制密钥」或「复制地址和密钥」。"),
         GuideStep("粘贴到下面的 Device Key，点「保存并测试」，iPhone 应该立刻收到。"),
         GuideStep(
             "想自己搭推送服务器的话，把 bark-server 的 https 地址填到「服务器地址」。",
@@ -64,7 +64,7 @@ class BarkSender : Sender {
     )
 
     override fun tip() = "验证码会自动复制到剪贴板，不用额外设置。" +
-        "粘贴整条推送地址也可以，App 会自动取出中间的 Key。" +
+        "粘贴整条推送地址、Bark 首页的「地址和密钥」或示例命令都可以，App 会自动取出其中的 Key。" +
         "填了加密密钥后只发送密文，Bark 服务器看不到内容；关闭历史记录或设置过期时间后，验证码不会长期留在 Bark 历史里。"
 
     override fun normalize(paramKey: String, value: String): String = when (paramKey) {
@@ -75,7 +75,7 @@ class BarkSender : Sender {
 
     override suspend fun send(context: Context, event: RelayEvent, config: ChannelConfig): SendResult {
         val key = extractKey(config.params["device_key"].orEmpty())
-        if (key.isBlank()) return SendResult.Err("Device Key 不能为空")
+        if (key.isBlank()) return SendResult.Err("Device Key 不能为空：在 Bark 首页复制「密钥」后粘贴")
         val base = normalizeServer(config.params["server"].orEmpty())
         val title = safeTitle(event.title)
         val body = withImageMarker(safeBody(event.body), event.liveImage() != null)
@@ -154,10 +154,10 @@ class BarkSender : Sender {
         }
 
         val result = Http.postJson("$base/push", payload)
-        if (!result.ok) return SendResult.Err(result.describe())
+        if (!result.ok) return SendResult.Err(barkError(result.code, result.body))
         val code = Sign.jsonInt(result.body, "code")
         return if (code == null || code == 200) SendResult.Ok
-        else SendResult.Err("Bark 返回 ${result.body.take(120)}")
+        else SendResult.Err(barkError(code, result.body))
     }
 
     companion object {
@@ -179,20 +179,127 @@ class BarkSender : Sender {
         }
 
         /**
-         * 用户很可能粘贴整条推送地址（https://api.day.app/KEY/标题/内容?参数），
-         * 这里只取域名后的第一段，也就是 Device Key。
-         * 只在第一段确实像域名（含点）时才处理，避免用户逐字输入到一半被拆掉。
+         * 把用户粘贴的内容尽量还原成 Device Key，兼容 Bark 首页各种「复制」结果：
+         * - 纯 Key（可能带引号、零宽字符、首尾空白）；
+         * - 「地址和密钥」`https://api.day.app/KEY` 或整条推送地址 `/KEY/标题/内容?参数`；
+         * - Bark 首页示例卡片的整段复制：curl GET / POST 命令或带 `"device_key"` 的 JSON；
+         * - 「Device Key：KEY」「设备密钥：KEY」这类带标签的文本。
+         * 认不出时返回空串，交给界面提示，而不是把一整段原文当成 Key 发出去。
+         * 只有在本身就长得像单个 Token（无空格、无路径、无 JSON）时才原样保留，避免吞掉自定义 Key。
          */
         fun extractKey(raw: String): String {
-            val value = raw.trim().trim('"', '\'', '“', '”').replace(Regex("\\s+"), "")
-            if (value.isEmpty() || !value.contains('/')) return value
-            val withoutScheme = value
-                .removePrefix("https://").removePrefix("http://")
-                .removePrefix("HTTPS://").removePrefix("HTTP://")
-            val segments = withoutScheme.split('/').filter { it.isNotBlank() }
-            if (segments.size < 2 || !segments[0].contains('.')) return value
-            return segments[1].substringBefore('?').substringBefore('#')
+            val cleaned = raw
+                .replace('\u00A0', ' ')
+                .replace(INVISIBLE_CHARS, "")
+                .trim()
+                .trim('"', '\'', '`', '“', '”', '‘', '’', '「', '」', '《', '》')
+                .trim()
+            if (cleaned.isEmpty()) return ""
+
+            // 1) JSON / 配置片段里写明的 device_key（Bark 示例的 JSON 复制）
+            JSON_DEVICE_KEY.find(cleaned)?.groupValues?.getOrNull(1)?.let { found ->
+                val token = sanitizeToken(found)
+                if (token.isNotEmpty() && looksLikeKey(token)) return token
+            }
+
+            // 2) 文本里的 http(s) 链接：整条推送地址、地址和密钥、curl 示例命令
+            val urls = URL_IN_TEXT.findAll(cleaned)
+                .map { trimUrlTail(it.value) }
+                .filter { it.isNotEmpty() }
+                .toList()
+            if (urls.isNotEmpty()) {
+                val ordered = urls.sortedByDescending { it.contains("day.app", ignoreCase = true) }
+                for (url in ordered) {
+                    val key = keyFromUrl(url)
+                    if (key.isNotEmpty()) return key
+                }
+            }
+
+            // 3) 没写 http:// 的地址：api.day.app/KEY/...
+            if (cleaned.contains('/')) {
+                val hostLike = HOST_PATH_IN_TEXT.find(cleaned)
+                if (hostLike != null) {
+                    val key = keyFromUrl("https://" + trimUrlTail(hostLike.value))
+                    if (key.isNotEmpty()) return key
+                }
+            }
+
+            // 4) 带标签的文本：「设备密钥：xxx」「Device Key: xxx」「key=xxx」
+            LABELED_KEY.find(cleaned)?.groupValues?.getOrNull(1)?.let { found ->
+                val token = sanitizeToken(found)
+                if (looksLikeKey(token)) return token
+            }
+
+            // 5) 纯文本：本身就是单个 Token 就直接用；否则取句子里最后一个像 Key 的词
+            val direct = sanitizeToken(cleaned)
+            if (direct.isNotEmpty() && direct.none { it.isWhitespace() } && looksLikeKey(direct)) return direct
+            for (piece in cleaned.split(WHITESPACE_OR_PUNCT).asReversed()) {
+                val candidate = sanitizeToken(piece)
+                if (looksLikeKey(candidate)) return candidate
+            }
+            // 兜底：单个 Token（例如自定义短 Key）原样保留；带空格 / 路径 / 冒号 / 括号的整段文本一律不认
+            return if (direct.isNotEmpty() && direct.none { it.isWhitespace() } &&
+                direct.none { it in "{}[]<>\"'`:/\\" }
+            ) direct else ""
         }
+
+        /** Bark 返回错误时把 JSON 里的 message 提炼出来，并对最常见的错误给出可操作提示。 */
+        internal fun barkError(code: Int, body: String): String {
+            val message = JSON_MESSAGE.find(body)?.groupValues?.getOrNull(1)
+                ?.replace("\\\"", "\"")?.replace("\\\\", "\\")?.trim()
+                .orEmpty()
+                .ifBlank { body.trim().take(120) }
+            return when {
+                message.contains("failed to get device token", ignoreCase = true) ->
+                    "Bark 不认这个 Device Key：请在 Bark 首页点「复制」菜单，选「复制密钥」或「复制地址和密钥」后重新粘贴；自建服务器请核对服务器地址与 Key 是否匹配"
+                message.isNotBlank() -> "Bark 返回 $code：$message"
+                else -> "Bark 返回 $code"
+            }
+        }
+
+        /** 从链接里取 Device Key：跳过 push / title / body 等保留段，优先取像 Key 的那一段。 */
+        private fun keyFromUrl(rawUrl: String): String {
+            val url = rawUrl.toHttpUrlOrNull() ?: return ""
+            val candidates = url.pathSegments
+                .filter { it.isNotBlank() }
+                .map { it.trim() }
+                .filter { it.lowercase() !in RESERVED_SEGMENTS }
+            if (candidates.isEmpty()) return ""
+            // 自建服务常挂在 /bark 这类短子路径下，优先取长度像 Key 的那一段
+            return candidates.firstOrNull { it.length >= 6 && looksLikeKey(it) }
+                ?: candidates.firstOrNull { segment ->
+                    segment.length in 4..128 && segment.all { it.isLetterOrDigit() || it == '-' || it == '_' }
+                }
+                ?: ""
+        }
+
+        private fun trimUrlTail(value: String): String = value.trim().trimEnd(
+            '.', ',', ';', ':', '。', '，', '；', '、', ')', ']', '}', '）', '】', '」', '》'
+        )
+
+        private fun sanitizeToken(raw: String): String = raw
+            .replace(INVISIBLE_CHARS, "")
+            .trim()
+            .trim('"', '\'', '`', '“', '”', '‘', '’', '「', '」', '《', '》')
+            .trim()
+            .trimEnd('.', ',', ';', ':', '。', '，', '；', '、', ')', ']', '}', '）', '】', '」')
+            .trim()
+
+        private fun looksLikeKey(value: String): Boolean =
+            value.length in 6..128 &&
+                value.all { it.isLetterOrDigit() && it.code < 128 || it == '-' || it == '_' } &&
+                value.lowercase() !in RESERVED_SEGMENTS
+
+        private val INVISIBLE_CHARS = Regex("[\\u200B-\\u200D\\u2060\\uFEFF\\u00AD]")
+        private val JSON_DEVICE_KEY = Regex("\"(?:device_key|deviceKey|key)\"\\s*:\\s*\"([^\"]+)\"")
+        private val JSON_MESSAGE = Regex("\"message\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"")
+        private val URL_IN_TEXT = Regex("https?://[^\\s'\"<>`\\\\]+", RegexOption.IGNORE_CASE)
+        private val HOST_PATH_IN_TEXT = Regex("([A-Za-z0-9-]+(?:\\.[A-Za-z0-9-]+)+/[^\\s'\"<>`\\\\]+)")
+        private val LABELED_KEY = Regex(
+            "(?i)(?:device[ _-]?key|devicekey|设备密钥|密钥|key)\\s*[:：=]\\s*\"?([A-Za-z0-9_-]{4,128})"
+        )
+        private val WHITESPACE_OR_PUNCT = Regex("[\\s,，;；。]+")
+        private val RESERVED_SEGMENTS = setOf("push", "title", "body", "subtitle", "register", "ping", "health")
 
         /**
          * 服务器地址只保留服务根地址，避免误贴整条推送 URL 后拼出

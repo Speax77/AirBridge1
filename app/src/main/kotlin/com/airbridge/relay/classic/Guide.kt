@@ -1249,12 +1249,20 @@ private fun BarkChannelStep(onTestResult: (Boolean?) -> Unit) {
                         }.getOrDefault("")
                         if (text.isBlank()) {
                             resultOk = false
-                            message = "剪贴板里没有内容，先在 Bark 里复制首页那串字符"
+                            message = "剪贴板里没有内容，先在 Bark 首页点「复制」菜单复制密钥"
                         } else {
-                            key = text
-                            extracted = false
-                            message = null
-                            onTestResult(null)
+                            val parsed = BarkSender.extractKey(text)
+                            if (parsed.isBlank()) {
+                                resultOk = false
+                                message = "没识别出 Device Key：请在 Bark 首页点「复制」菜单，选「复制密钥」或「复制地址和密钥」再粘贴"
+                                onTestResult(null)
+                            } else {
+                                key = parsed
+                                extracted = parsed != text.trim()
+                                resultOk = false
+                                message = null
+                                onTestResult(null)
+                            }
                         }
                     }
                     .padding(vertical = 4.dp, horizontal = 2.dp)
@@ -1263,7 +1271,7 @@ private fun BarkChannelStep(onTestResult: (Boolean?) -> Unit) {
         if (extracted) {
             Spacer(Modifier.height(6.dp))
             Text(
-                "已从粘贴的推送地址里取出 Device Key",
+                "已从粘贴的内容里取出 Device Key",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.primary
             )
@@ -1287,7 +1295,7 @@ private fun BarkChannelStep(onTestResult: (Boolean?) -> Unit) {
                 val deviceKey = BarkSender.extractKey(key)
                 if (deviceKey.isBlank()) {
                     resultOk = false
-                    message = "先把 Bark 首页那串字符粘贴到上面的 Device Key"
+                    message = "没识别出 Device Key：请在 Bark 首页点「复制」菜单，选「复制密钥」或「复制地址和密钥」再粘贴"
                 } else {
                     extracted = deviceKey != key.trim()
                     key = deviceKey
