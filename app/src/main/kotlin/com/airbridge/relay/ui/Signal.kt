@@ -65,7 +65,11 @@ private class SignalMesh(private val touch: SignalTouch) {
     private var settling = 0f
     private var pitch = 0f
     private var velocity = 0f
-    val transitioning get() = settling > 0f || abs(touch.pitch - pitch) > .002f || abs(velocity) > .015f
+    // 每个截面的固有频率只和列位置有关，预计算避免每帧重复三角函数。
+    private val omega = FloatArray(SignalGeometry.COLS) {
+        val a = it * (6.2831853f / SignalGeometry.COLS)
+        12.6f + 1.65f * sin(2f * a) + .94f * cos(3f * a)
+    }
 
     private fun followTouch(dt: Float) {
         val target = touch.pitch
@@ -112,19 +116,18 @@ private class SignalMesh(private val touch: SignalTouch) {
         // 逐截面使用临界阻尼弹簧的解析解，保留转向瞬间的速度，帧率变化不会导致弹跳。
         val blend = 1f - exp(-8.5f * dt)
         for (i in 0 until SignalGeometry.COLS) {
-            val a = i * (6.2831853f / SignalGeometry.COLS)
-            val omega = 12.6f + 1.65f * sin(2f * a) + .94f * cos(3f * a)
-            val damp = exp(-omega * dt)
+            val w = omega[i]
+            val damp = exp(-w * dt)
             val start = i * SignalGeometry.ROWS
             for (k in start until start + SignalGeometry.ROWS) {
                 val dx = x[k] - geometry.x[k]
                 val dy = y[k] - geometry.y[k]
-                val bx = (vx[k] + omega * dx) * dt
-                val by = (vy[k] + omega * dy) * dt
+                val bx = (vx[k] + w * dx) * dt
+                val by = (vy[k] + w * dy) * dt
                 x[k] = geometry.x[k] + (dx + bx) * damp
                 y[k] = geometry.y[k] + (dy + by) * damp
-                vx[k] = (vx[k] - omega * bx) * damp
-                vy[k] = (vy[k] - omega * by) * damp
+                vx[k] = (vx[k] - w * bx) * damp
+                vy[k] = (vy[k] - w * by) * damp
                 z[k] += (geometry.depth[k] - z[k]) * blend
                 light[k] += (geometry.light[k] - light[k]) * blend
             }
@@ -204,28 +207,27 @@ internal fun SignalField(form: SignalForm, touch: SignalTouch, modifier: Modifie
             }
         } else null
     }
+    // 光晕只跟尺寸和明暗有关，缓存起来避免每帧新建渐变画刷。
+    val halo = remember { HaloBrushCache() }
     LaunchedEffect(lifecycle, touch) {
         val duration = coroutineContext[MotionDurationScale]
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            var last = 0L
             var previous = 0L
             while (true) {
                 withFrameNanos { frame ->
                     val speed = duration?.scaleFactor ?: 1f
-                    scale.floatValue = speed
+                    if (scale.floatValue != speed) scale.floatValue = speed
                     // 快速甩动时优先保护文字对比度，回到顶部后柔和恢复清晰度。
                     val wanted = touch.recession
                     val current = depth.floatValue
                     val dt = ((frame - previous) * 1e-9f).coerceIn(0f, .06f)
                     previous = frame
                     val rate = if (wanted > current) 34f else 17f
-                    depth.floatValue = if (speed == 0f || abs(wanted - current) < .001f) wanted else
+                    val next = if (speed == 0f || abs(wanted - current) < .001f) wanted else
                         (current + (wanted - current) * (1f - exp(-rate * dt))).coerceAtLeast(wanted - .16f)
-                    // 变形时跟随显示刷新，静止形态的呼吸和波动降至约 30 fps。
-                    if (speed > 0f && (mesh.transitioning || frame - last >= 31_000_000L)) {
-                        clock.longValue = frame
-                        last = frame
-                    }
+                    if (next != current) depth.floatValue = next
+                    // 每帧都在刷新，跟随屏幕最高刷新率（120Hz 屏即 120fps）；仅尊重系统「移除动画」。
+                    if (speed > 0f) clock.longValue = frame
                 }
             }
         }
@@ -240,13 +242,34 @@ internal fun SignalField(form: SignalForm, touch: SignalTouch, modifier: Modifie
     }) {
         val r = min(size.width, size.height) * .5f
         if (r > 0f) {
-            val halo = if (dark) Color(0xFF184AFF) else Color(0xFF4888FF)
-            drawCircle(Brush.radialGradient(listOf(halo.copy(alpha = if (dark) .16f else .09f),
-                halo.copy(alpha = 0f)), center, r), r)
+            drawCircle(halo.brush(size.width, size.height, dark), r)
             drawIntoCanvas {
                 mesh.render(it.nativeCanvas, size.width, size.height, form, dark, clock.longValue,
                     scale.floatValue, if (effects == null) depth.floatValue else 0f)
             }
         }
+    }
+}
+
+private class HaloBrushCache {
+    private var width = -1f
+    private var height = -1f
+    private var dark = false
+    private var cached: Brush? = null
+
+    fun brush(width: Float, height: Float, dark: Boolean): Brush {
+        if (cached == null || width != this.width || height != this.height || dark != this.dark) {
+            this.width = width
+            this.height = height
+            this.dark = dark
+            val center = androidx.compose.ui.geometry.Offset(width * .5f, height * .5f)
+            val radius = min(width, height) * .5f
+            val halo = if (dark) Color(0xFF184AFF) else Color(0xFF4888FF)
+            cached = Brush.radialGradient(
+                listOf(halo.copy(alpha = if (dark) .16f else .09f), halo.copy(alpha = 0f)),
+                center, radius
+            )
+        }
+        return cached!!
     }
 }

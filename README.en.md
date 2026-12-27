@@ -7,7 +7,7 @@ Forward **SMS / verification codes / app notifications / missed calls** from an 
 ![license](https://img.shields.io/badge/license-PolyForm%20Noncommercial%201.0.0-blue)
 ![platform](https://img.shields.io/badge/Android-5.0%2B-3DDC84)
 ![desktop](https://img.shields.io/badge/Desktop-macOS%20%7C%20Windows-3565CC)
-![version](https://img.shields.io/badge/version-0.15.21-lightgrey)
+![version](https://img.shields.io/badge/version-0.15.22-lightgrey)
 
 <p align="center">
   <img src="docs/images/app-status-01519.jpg" width="30%" alt="AirBridge 0.15.19 particle status screen">
@@ -25,9 +25,14 @@ Forward **SMS / verification codes / app notifications / missed calls** from an 
   <img src="docs/images/desktop-transfer.png" width="49%" alt="AirBridge Desktop LAN transfer">
 </p>
 
-## What's new in 0.15.21
+## What's new in 0.15.22
 
-[Download the 0.15.21 APK](https://github.com/mixsad/AirBridge/releases/download/v0.15.21/AirBridge-debug.apk) · [Desktop packages and checksums](https://github.com/mixsad/AirBridge/releases/tag/v0.15.21)
+[Download the 0.15.22 APK](https://github.com/mixsad/AirBridge/releases/download/v0.15.22/AirBridge-debug.apk) · [Desktop packages and checksums](https://github.com/mixsad/AirBridge/releases/tag/v0.15.22)
+
+- **First-run swipe glow**: the first time you enter the main screen, a faint glowing light bar appears along the right edge, drifts slightly inward and dissolves. No text, no arrows, no touch blocking, shown only once; works in the particle interface and Minimal mode.
+- **120fps particles**: the idle ~30fps throttle is gone. Particle breathing, transitions and scrolling follow the display refresh rate all the way up to 120fps, with a cached halo brush, precomputed section frequencies and more reliable high-refresh-rate mode selection on resume.
+
+## 0.15.21 update
 
 - **Full-screen swipe between tabs**: swipe left or right anywhere on the main pages to switch tabs. The pages, the bottom tab indicator and the particles follow your finger with a subtle scale and fade; tapping a tab keeps its transition animation. Works in the particle interface, Minimal mode, sender and receiver.
 - **Selected apps on the Rules page**: the Rules page previews the chosen apps (first 4 by default, expandable to all). Tap the list to open the “Selected” view with All / Selected N, search by app name or package, and tap to remove; the picker also gains a search button and a selected-only filter.
@@ -79,7 +84,7 @@ So I built this app: leave the Android spare somewhere with power and a network,
 - **LAN file transfer**: connect both phones to the same Wi-Fi, open “Transfer” to show a QR code, and scan it from the other phone to send photos, videos and files both ways. iPhone opens a browser page from the camera scan and pairs automatically (**no app needed**); Android uses “Scan to connect” in AirBridge; you can also enter the address and 6-digit pairing code manually. Tap a received file to install it with the system installer or open it in the phone's default app. No server is involved; closing transfer invalidates the connection immediately.
 - **AirBridge Desktop**: available for macOS (separate Apple Silicon and Intel builds) and Windows 64-bit. Open the pairing page on your computer to show a QR code, then scan it from Channels → Desktop in the Android app; messages arrive on both your main phone and your computer at the same time. The desktop app also has LAN file transfer (scan or enter the address to exchange files with your phone), in-app update check/download/install, a direct link to the open-source repository, and a contact form.
 - **Settings**: in-app update check with direct APK download from the official site (visible progress, signature verification, then the system installer), update history (last three versions), dark / light / follow system (dark by default), Minimal mode, hide from recents, author & license, feature requests.
-- **Particle interface**: idle, connected, paused and disconnected are expressed by one set of particles that stay in place and reshape between pages; swipe left or right for full-screen tab switching with the pages, tab indicator and particles following your finger; turn on “Minimal mode” to go back to the original list interface.
+- **Particle interface**: idle, connected, paused and disconnected are expressed by one set of particles that stay in place and reshape between pages; swipe left or right for full-screen tab switching with the pages, tab indicator and particles following your finger; particle animation follows the display refresh rate (up to 120fps), and a faint glow on the right edge hints at swiping on first entry; turn on “Minimal mode” to go back to the original list interface.
 - **Multilingual UI**: Simplified Chinese, English, 日本語, 한국어, Español, Français, Deutsch, Русский and Português; switch anytime in Settings → Appearance → Language.
 - **Choose a role on first launch**: the sender keeps Status / Transfer / Channels / Rules / Logs; the receiver keeps Messages / Transfer / Logs. You can re-run the guide later in Settings → General.
 
@@ -117,11 +122,11 @@ Download from [GitHub Releases](https://github.com/mixsad/AirBridge/releases) (`
 
 - **Website**: <https://airbridge.traesite.cn> (Chinese and English pages; APK and desktop downloads live here)
 - **GitHub Releases**: <https://github.com/mixsad/AirBridge/releases>
-- Android APK: current version **0.15.21**, about 22 MB, requires **Android 5.0 or newer**; the sender, the receiver and LAN transfer all use the same APK.
+- Android APK: current version **0.15.22**, about 22 MB, requires **Android 5.0 or newer**; the sender, the receiver and LAN transfer all use the same APK.
 - Desktop: `mac-arm64` (Apple silicon), `mac-x64` (Intel Macs), `win-x64` (Windows 64-bit).
 
 > **Upgrading from an older version? The previous domain is gone.**
-> On 0.15.14 and earlier, [download the 0.15.21 APK](https://github.com/mixsad/AirBridge/releases/download/v0.15.21/AirBridge-debug.apk) in your phone browser and install it over the existing app.
+> On 0.15.14 and earlier, [download the 0.15.22 APK](https://github.com/mixsad/AirBridge/releases/download/v0.15.22/AirBridge-debug.apk) in your phone browser and install it over the existing app.
 > On 0.15.15 and later, use Settings → Version → Check for updates.
 
 In-app update on 0.15.15+: fetch the latest GitHub Release → tap “Download and install” → the APK is downloaded from the official site → signature verified → system installer opens (the first time you'll be asked to allow “install unknown apps”).
@@ -131,7 +136,7 @@ The desktop app checks for updates under Settings → Version & updates, verifie
 
 ### 1. Install on the Android phone
 
-[Download the APK for Android 5.0 and later](https://github.com/mixsad/AirBridge/releases/download/v0.15.21/AirBridge-debug.apk) or build it with the commands below.
+[Download the APK for Android 5.0 and later](https://github.com/mixsad/AirBridge/releases/download/v0.15.22/AirBridge-debug.apk) or build it with the commands below.
 
 ```bash
 bash scripts/build.sh        # output: dist/AirBridge-debug.apk

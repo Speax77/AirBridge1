@@ -65,6 +65,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.airbridge.relay.core.AppGraph
 import com.airbridge.relay.transfer.TransferLink
+import com.airbridge.relay.ui.SwipeHint
 import com.airbridge.relay.ui.TabPager
 import com.airbridge.relay.ui.TabPages
 import com.airbridge.relay.ui.rememberTabPager
@@ -163,6 +164,15 @@ fun MainScreen(
 
     BackHandler(enabled = subpage.isNotEmpty()) { subpage = "" }
 
+    // 首次进入主界面时，在右侧边缘播放一次横滑光效提示，只播一次
+    var swipeHint by remember { mutableStateOf(false) }
+    LaunchedEffect(subpage) {
+        if (subpage.isEmpty() && !AppGraph.settings.swipeHintShown) {
+            AppGraph.settings.markSwipeHintShown()
+            swipeHint = true
+        }
+    }
+
     Box(Modifier.fillMaxSize()) {
         AnimatedContent(
             targetState = subpage,
@@ -223,6 +233,9 @@ fun MainScreen(
                     }
                 }
             }
+        }
+        if (swipeHint) {
+            SwipeHint(color = MaterialTheme.colorScheme.primary, onFinished = { swipeHint = false })
         }
         UpdatePromptHost(
             prompt = updatePrompt,

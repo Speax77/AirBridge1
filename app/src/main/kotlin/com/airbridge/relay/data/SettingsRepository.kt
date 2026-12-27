@@ -191,6 +191,10 @@ class SettingsRepository(context: Context) {
     var onboardingDone: Boolean = prefs.getBoolean(KEY_ONBOARDING_DONE, false)
         private set
 
+    /** 首次进入主界面时的横滑提示是否已经播放过。 */
+    var swipeHintShown: Boolean = prefs.getBoolean(KEY_SWIPE_HINT_SHOWN, false)
+        private set
+
     /** 总监听开关：关闭后停止前台服务、不再采集和转发，重新打开 App 或重启手机后保持关闭。 */
     var listening: Boolean = prefs.getBoolean(KEY_LISTENING, true)
         private set
@@ -231,6 +235,12 @@ class SettingsRepository(context: Context) {
         onboardingDone = done
         prefs.edit().putBoolean(KEY_ONBOARDING_DONE, done).apply()
         bump()
+    }
+
+    fun markSwipeHintShown() {
+        if (swipeHintShown) return
+        swipeHintShown = true
+        prefs.edit().putBoolean(KEY_SWIPE_HINT_SHOWN, true).apply()
     }
 
     fun updateRules(block: (Rules) -> Rules) {
@@ -340,6 +350,7 @@ class SettingsRepository(context: Context) {
         const val KEY_RECENT_PACKAGES = "recent_packages"
         const val KEY_CALL_FORWARD_ACTIVE = "call_forward_active"
         const val KEY_ONBOARDING_DONE = "onboarding_done"
+        const val KEY_SWIPE_HINT_SHOWN = "swipe_hint_shown"
         const val KEY_LISTENING = "listening_enabled"
         const val KEY_HIDE_FROM_RECENTS = "hide_from_recents"
         const val KEY_BACKGROUND_CONFIRMED = "background_confirmed"

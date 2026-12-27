@@ -7,7 +7,7 @@
 ![license](https://img.shields.io/badge/license-PolyForm%20Noncommercial%201.0.0-blue)
 ![platform](https://img.shields.io/badge/Android-5.0%2B-3DDC84)
 ![desktop](https://img.shields.io/badge/Desktop-macOS%20%7C%20Windows-3565CC)
-![version](https://img.shields.io/badge/version-0.15.21-lightgrey)
+![version](https://img.shields.io/badge/version-0.15.22-lightgrey)
 
 <p align="center">
   <img src="docs/images/app-status-01519.jpg" width="30%" alt="AirBridge 0.15.19 粒子界面状态页">
@@ -25,9 +25,14 @@
   <img src="docs/images/desktop-transfer.png" width="49%" alt="AirBridge Desktop 局域网传输">
 </p>
 
-## 0.15.21 新版变化
+## 0.15.22 新版变化
 
-[下载 0.15.21 安卓安装包](https://github.com/mixsad/AirBridge/releases/download/v0.15.21/AirBridge-debug.apk) · [电脑端和校验文件](https://github.com/mixsad/AirBridge/releases/tag/v0.15.21)
+[下载 0.15.22 安卓安装包](https://github.com/mixsad/AirBridge/releases/download/v0.15.22/AirBridge-debug.apk) · [电脑端和校验文件](https://github.com/mixsad/AirBridge/releases/tag/v0.15.22)
+
+- **首次横滑光效提示**：第一次进入主界面时，右侧屏幕边缘会浮出一道很淡的发光光条，轻轻向屏幕内滑一点后消散；没有文字和箭头，不拦截触摸，只出现一次。新版粒子界面和极简模式都支持。
+- **120fps 满帧粒子**：移除静止时约 30fps 的降帧限制，粒子呼吸、波动、切页与滚动全程跟随屏幕刷新率，120Hz 屏即 120fps；同时缓存光晕画刷、预计算截面频率，并优化高刷新率模式的应用时机与兼容性。
+
+## 0.15.21 更新
 
 - **全屏横滑切页**：主导航支持左右滑动切换页面，内容、底部导航指示和粒子随手指跟手移动，切页带轻微的缩放与淡入；点击标签仍有过渡动画。新版粒子界面、极简模式、发送端与接收端都支持。
 - **规则页已选应用名单**：规则页直接预览已选 App（默认显示前 4 个，可展开全部并收起）；点名单进入「已选」列表，支持「全部 / 已选 N」切换、按应用名或包名搜索、点按移除；应用选择器里也增加了搜索按钮与已选筛选。
@@ -86,7 +91,7 @@
   iPhone 用相机扫码自动打开浏览器页面并配对（**不用装 App**），安卓用 AirBridge「扫码连接」进入 App 内接收页，也可以手动输入地址和 6 位配对码；收到的文件点一下即可用系统安装器安装或交给手机默认应用打开；不经过任何服务器，关闭传输后连接立即失效。
 - **电脑端 AirBridge Desktop**：macOS（Apple 芯片与 Intel 分开打包）和 Windows 64 位都能装。电脑端打开配对页出示二维码，手机在「通道 → 电脑端」扫码配对，就能和主力机同时收到消息；电脑端也有局域网传文件（扫码或填写地址与手机互传）、检查更新并在软件内下载安装、直接打开 GitHub 开源项目以及联系作者反馈。
 - **设置页**：应用内检查更新并从官网直接下载安装包（可见进度，校验签名后拉起系统安装器）、历史更新日志（最近三个版本）、深色 / 浅色 / 跟随系统（默认深色）、极简模式、隐藏后台、作者与许可、期望功能反馈。
-- **粒子界面**：状态、连接、暂停与断开由同一组粒子形态变化呈现，切换页面时粒子留在原位变形；主导航支持左右全屏横滑切页，页面、底部导航和粒子随手指跟手移动；不习惯也可以一键开「极简模式」回到原版列表界面。
+- **粒子界面**：状态、连接、暂停与断开由同一组粒子形态变化呈现，切换页面时粒子留在原位变形；主导航支持左右全屏横滑切页，页面、底部导航和粒子随手指跟手移动；粒子动画全程跟随屏幕刷新率（最高 120fps），首次进入时右侧边缘有一道很淡的光滑过提示可以横滑；不习惯也可以一键开「极简模式」回到原版列表界面。
 - **多语言界面**：内置简体中文、English、日本語、한국어、Español、Français、Deutsch、Русский、Português，在设置「外观 → 语言」里随时切换。
 - **首次引导选择角色**：发送端保留状态 / 传输 / 通道 / 规则 / 日志，接收端只保留消息 / 传输 / 日志；之后可在设置「使用 → 重走引导」重新选择。
 
@@ -124,11 +129,11 @@
 
 - **官网**：<https://airbridge.traesite.cn>（中英文页面，APK 与电脑端下载都在这里）
 - **GitHub Releases**：<https://github.com/mixsad/AirBridge/releases>
-- Android 安装包：当前 **0.15.21**，约 22 MB，需要 **Android 5.0 及以上**；发送端、接收端、局域网传文件都用同一个 APK。
+- Android 安装包：当前 **0.15.22**，约 22 MB，需要 **Android 5.0 及以上**；发送端、接收端、局域网传文件都用同一个 APK。
 - 电脑端：`mac-arm64`（Apple 芯片）、`mac-x64`（Intel Mac）、`win-x64`（Windows 64 位）。
 
 > **从旧版本升级？之前的域名已经停用。**
-> 0.15.14 及更早版本无法在 App 内更新：请用手机浏览器[下载 0.15.21 APK](https://github.com/mixsad/AirBridge/releases/download/v0.15.21/AirBridge-debug.apk) 并直接覆盖安装，无需卸载旧版。
+> 0.15.14 及更早版本无法在 App 内更新：请用手机浏览器[下载 0.15.22 APK](https://github.com/mixsad/AirBridge/releases/download/v0.15.22/AirBridge-debug.apk) 并直接覆盖安装，无需卸载旧版。
 > 0.15.15 及以后版本可在「设置 → 版本 → 检查更新」直接升级。
 
 0.15.15+ 的应用内更新流程：读取 GitHub 最新 Release → 点「下载并安装」→ 从官网直接下载 APK → 校验签名 → 拉起系统安装器（首次需要允许「安装未知应用」）。
@@ -138,7 +143,7 @@
 
 ### 1. 装到安卓手机
 
-[直接下载 Android 5.0 及以上版本的 APK](https://github.com/mixsad/AirBridge/releases/download/v0.15.21/AirBridge-debug.apk)，也可以用以下命令自行构建。
+[直接下载 Android 5.0 及以上版本的 APK](https://github.com/mixsad/AirBridge/releases/download/v0.15.22/AirBridge-debug.apk)，也可以用以下命令自行构建。
 
 ```bash
 bash scripts/build.sh        # 产物：dist/AirBridge-debug.apk

@@ -120,6 +120,14 @@ fun MainScreen(
     BackHandler(enabled = onboardingDone && subpage.isNotEmpty(), onBack = ::goBack)
 
     val form = signalForm(guide, subpage, pager.selected, receiverMode, revision)
+    // 首次走完引导进入主界面时，在右侧边缘播放一次横滑光效提示，只播一次
+    var swipeHint by remember { mutableStateOf(false) }
+    LaunchedEffect(onboardingDone, subpage) {
+        if (onboardingDone && subpage.isEmpty() && !AppGraph.settings.swipeHintShown) {
+            AppGraph.settings.markSwipeHintShown()
+            swipeHint = true
+        }
+    }
     GlassScaffold { inset ->
         SignalStage(
             form = form,
@@ -141,44 +149,49 @@ fun MainScreen(
             if (guide != null) {
                 GuideScreen(guide, onFinish = { AppGraph.settings.setOnboardingDone(true) })
             } else {
-                AnimatedContent(
-                    targetState = subpage,
-                    modifier = Modifier.fillMaxSize(),
-                    transitionSpec = {
-                        val dx = if (targetState.isEmpty()) -1 else 1
-                        (slideInHorizontally(tween(280)) { dx * it / 10 } + fadeIn(tween(210, 45))) togetherWith
-                            (fadeOut(tween(105)) + slideOutHorizontally(tween(185)) { -dx * it / 16 })
-                    },
-                    label = "subpage"
-                ) { page ->
-                    when (page) {
-                        "settings" -> SettingsScreen(revision, onMinimalModeChange, initialRelease = pendingRelease)
-                        "forward" -> CallForwardScreen(revision)
-                        else -> TabPages(pager, pages) { current ->
-                            when (current) {
-                                Tab.HOME -> if (receiverMode) {
-                                    ReceiverScreen(
-                                        revision = revision,
-                                        active = pager.settled == Tab.HOME,
-                                        focusReceivedId = focusReceivedId.takeIf { pager.selected == Tab.HOME },
-                                        onFocusConsumed = onFocusConsumed
+                Box(Modifier.fillMaxSize()) {
+                    AnimatedContent(
+                        targetState = subpage,
+                        modifier = Modifier.fillMaxSize(),
+                        transitionSpec = {
+                            val dx = if (targetState.isEmpty()) -1 else 1
+                            (slideInHorizontally(tween(280)) { dx * it / 10 } + fadeIn(tween(210, 45))) togetherWith
+                                (fadeOut(tween(105)) + slideOutHorizontally(tween(185)) { -dx * it / 16 })
+                        },
+                        label = "subpage"
+                    ) { page ->
+                        when (page) {
+                            "settings" -> SettingsScreen(revision, onMinimalModeChange, initialRelease = pendingRelease)
+                            "forward" -> CallForwardScreen(revision)
+                            else -> TabPages(pager, pages) { current ->
+                                when (current) {
+                                    Tab.HOME -> if (receiverMode) {
+                                        ReceiverScreen(
+                                            revision = revision,
+                                            active = pager.settled == Tab.HOME,
+                                            focusReceivedId = focusReceivedId.takeIf { pager.selected == Tab.HOME },
+                                            onFocusConsumed = onFocusConsumed
+                                        )
+                                    } else {
+                                        HomeScreen(revision, onNavigate = pager::select,
+                                            onOpenCallForward = { subpage = "forward" })
+                                    }
+                                    Tab.TRANSFER -> TransferScreen(
+                                        transferLink = transferLink.takeIf { pager.selected == Tab.TRANSFER },
+                                        onTransferLinkConsumed = onTransferLinkConsumed
                                     )
-                                } else {
-                                    HomeScreen(revision, onNavigate = pager::select,
-                                        onOpenCallForward = { subpage = "forward" })
+                                    Tab.CHANNELS -> ChannelsScreen(revision)
+                                    Tab.RULES -> RulesScreen(revision)
+                                    Tab.LOGS -> LogsScreen(
+                                        revision = revision,
+                                        onOpenChannels = { pager.select(if (receiverMode) Tab.HOME else Tab.CHANNELS) }
+                                    )
                                 }
-                                Tab.TRANSFER -> TransferScreen(
-                                    transferLink = transferLink.takeIf { pager.selected == Tab.TRANSFER },
-                                    onTransferLinkConsumed = onTransferLinkConsumed
-                                )
-                                Tab.CHANNELS -> ChannelsScreen(revision)
-                                Tab.RULES -> RulesScreen(revision)
-                                Tab.LOGS -> LogsScreen(
-                                    revision = revision,
-                                    onOpenChannels = { pager.select(if (receiverMode) Tab.HOME else Tab.CHANNELS) }
-                                )
                             }
                         }
+                    }
+                    if (swipeHint) {
+                        SwipeHint(color = accentColor(), onFinished = { swipeHint = false })
                     }
                 }
             }

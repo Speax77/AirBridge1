@@ -109,6 +109,8 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         // 每次回到前台都重新应用，任务被系统重建后也能保持「隐藏后台」状态
         Recents.apply(this, AppGraph.settings.hideFromRecents)
+        // 从后台回来或系统改过省电/刷新率设置后，再确认一次最高刷新率模式
+        applyHighRefreshRate()
     }
 
     /**
@@ -138,10 +140,17 @@ class MainActivity : ComponentActivity() {
                 .maxByOrNull { it.refreshRate } ?: return
             if (best.refreshRate <= currentMode.refreshRate) return
             val attrs = window.attributes
+            var changed = false
             if (attrs.preferredDisplayModeId != best.modeId) {
                 attrs.preferredDisplayModeId = best.modeId
-                window.attributes = attrs
+                changed = true
             }
+            // 旧 ROM 只认 preferredRefreshRate，一并写上让系统优先留在最高刷新率
+            if (attrs.preferredRefreshRate != best.refreshRate) {
+                attrs.preferredRefreshRate = best.refreshRate
+                changed = true
+            }
+            if (changed) window.attributes = attrs
             // Android 15+：触摸时允许系统把刷新率拉到屏幕上限
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
                 window.setFrameRateBoostOnTouchEnabled(true)
