@@ -7,7 +7,7 @@ Forward **SMS / verification codes / app notifications / missed calls** from an 
 ![license](https://img.shields.io/badge/license-PolyForm%20Noncommercial%201.0.0-blue)
 ![platform](https://img.shields.io/badge/Android-5.0%2B-3DDC84)
 ![desktop](https://img.shields.io/badge/Desktop-macOS%20%7C%20Windows-3565CC)
-![version](https://img.shields.io/badge/version-0.15.20-lightgrey)
+![version](https://img.shields.io/badge/version-0.15.21-lightgrey)
 
 <p align="center">
   <img src="docs/images/app-status-01519.jpg" width="30%" alt="AirBridge 0.15.19 particle status screen">
@@ -25,9 +25,15 @@ Forward **SMS / verification codes / app notifications / missed calls** from an 
   <img src="docs/images/desktop-transfer.png" width="49%" alt="AirBridge Desktop LAN transfer">
 </p>
 
-## What's new in 0.15.20
+## What's new in 0.15.21
 
-[Download the 0.15.20 APK](https://github.com/mixsad/AirBridge/releases/download/v0.15.20/AirBridge-debug.apk) · [Desktop packages and checksums](https://github.com/mixsad/AirBridge/releases/tag/v0.15.20)
+[Download the 0.15.21 APK](https://github.com/mixsad/AirBridge/releases/download/v0.15.21/AirBridge-debug.apk) · [Desktop packages and checksums](https://github.com/mixsad/AirBridge/releases/tag/v0.15.21)
+
+- **Full-screen swipe between tabs**: swipe left or right anywhere on the main pages to switch tabs. The pages, the bottom tab indicator and the particles follow your finger with a subtle scale and fade; tapping a tab keeps its transition animation. Works in the particle interface, Minimal mode, sender and receiver.
+- **Selected apps on the Rules page**: the Rules page previews the chosen apps (first 4 by default, expandable to all). Tap the list to open the “Selected” view with All / Selected N, search by app name or package, and tap to remove; the picker also gains a search button and a selected-only filter.
+- **Easier Bark key pasting**: paste an entire curl command or JSON from the Bark home example card and AirBridge still extracts the Device Key. When Bark returns `failed to get device token`, the app explains where to copy the key (“Copy Key” / “Copy Address and Key” on Bark's home page) and reminds self-hosted users to check that the server matches the key.
+
+## 0.15.20 update
 
 - AirBridge now installs on **Android 5.0 and later**, including Android 7. On Android 5.0 through 7.1, confirm call forwarding changes in the dialer. Scheduled switching requires Android 8.0 or later.
 - **Quiet hours** can repeat on workdays, rest days, weekdays, weekends or specific days of the week. Existing schedules still run daily. Overnight intervals follow the day they start.
@@ -57,10 +63,10 @@ So I built this app: leave the Android spare somewhere with power and a network,
 ## Features
 
 - **SMS forwarding**: dual SIM, long SMS reassembly, automatic verification-code detection; full text and codes can be copied or opened from the push.
-- **App notification forwarding**: pick apps from an icon grid to forward or block (“Forward selected” / “Block selected” one-tap switch), with keyword filters and quiet hours.
+- **App notification forwarding**: pick apps from an icon grid to forward or block (“Forward selected” / “Block selected” one-tap switch), with keyword filters and quiet hours; the Rules page shows the chosen apps, expandable to all, searchable by name or package and removable with a tap.
 - **Incoming and missed call alerts**: call notifications include call time, number region and missed-call ring duration. Region lookup uses built-in offline data; no network, no number upload. Customize which fields are shown with live preview under “Status → Call alerts → Call notification details”.
 - **9 sending channels**: Bark, Feishu, WeCom, DingTalk, Telegram, ntfy, **Desktop**, Email SMTP, and custom Webhook.
-- **Encrypted Bark push (0.15.17+)**: the Bark channel accepts an AES-256-GCM key (16 / 24 / 32 characters map to AES-128/192/256; 32 recommended) and then sends ciphertext only. “Save to Bark history” can be turned off (isArchive=0), and “Auto-expiry” removes notifications after a chosen time (ttl).
+- **Encrypted Bark push (0.15.17+)**: the Bark channel accepts an AES-256-GCM key (16 / 24 / 32 characters map to AES-128/192/256; 32 recommended) and then sends ciphertext only. “Save to Bark history” can be turned off (isArchive=0), and “Auto-expiry” removes notifications after a chosen time (ttl). Pasting “Address and Key”, a full push URL, an example command or JSON from Bark's home page still extracts the Device Key.
 - **Android → Android**: install the same APK on the receiver, choose “Receiver” on first launch, and enter the same ntfy server and topic — no separate ntfy client needed. The guide reminds you to enable ntfy on the sender too; the receiver skips SMS and phone permissions.
 - **Carrier call forwarding**: activate / check / cancel, supporting unconditional and no-answer forwarding, with scheduled switching on Android 8.0 and later.
   “Cancel” attempts to clear all four forwarding types (unconditional / no answer / busy / unreachable).
@@ -73,7 +79,7 @@ So I built this app: leave the Android spare somewhere with power and a network,
 - **LAN file transfer**: connect both phones to the same Wi-Fi, open “Transfer” to show a QR code, and scan it from the other phone to send photos, videos and files both ways. iPhone opens a browser page from the camera scan and pairs automatically (**no app needed**); Android uses “Scan to connect” in AirBridge; you can also enter the address and 6-digit pairing code manually. Tap a received file to install it with the system installer or open it in the phone's default app. No server is involved; closing transfer invalidates the connection immediately.
 - **AirBridge Desktop**: available for macOS (separate Apple Silicon and Intel builds) and Windows 64-bit. Open the pairing page on your computer to show a QR code, then scan it from Channels → Desktop in the Android app; messages arrive on both your main phone and your computer at the same time. The desktop app also has LAN file transfer (scan or enter the address to exchange files with your phone), in-app update check/download/install, a direct link to the open-source repository, and a contact form.
 - **Settings**: in-app update check with direct APK download from the official site (visible progress, signature verification, then the system installer), update history (last three versions), dark / light / follow system (dark by default), Minimal mode, hide from recents, author & license, feature requests.
-- **Particle interface**: idle, connected, paused and disconnected are expressed by one set of particles that stay in place and reshape between pages; turn on “Minimal mode” to go back to the original list interface.
+- **Particle interface**: idle, connected, paused and disconnected are expressed by one set of particles that stay in place and reshape between pages; swipe left or right for full-screen tab switching with the pages, tab indicator and particles following your finger; turn on “Minimal mode” to go back to the original list interface.
 - **Multilingual UI**: Simplified Chinese, English, 日本語, 한국어, Español, Français, Deutsch, Русский and Português; switch anytime in Settings → Appearance → Language.
 - **Choose a role on first launch**: the sender keeps Status / Transfer / Channels / Rules / Logs; the receiver keeps Messages / Transfer / Logs. You can re-run the guide later in Settings → General.
 
@@ -111,12 +117,12 @@ Download from [GitHub Releases](https://github.com/mixsad/AirBridge/releases) (`
 
 - **Website**: <https://airbridge.traesite.cn> (Chinese and English pages; APK and desktop downloads live here)
 - **GitHub Releases**: <https://github.com/mixsad/AirBridge/releases>
-- Android APK: current version **0.15.20**, about 22 MB, requires **Android 5.0 or newer**; the sender, the receiver and LAN transfer all use the same APK.
+- Android APK: current version **0.15.21**, about 22 MB, requires **Android 5.0 or newer**; the sender, the receiver and LAN transfer all use the same APK.
 - Desktop: `mac-arm64` (Apple silicon), `mac-x64` (Intel Macs), `win-x64` (Windows 64-bit).
 
 > **Upgrading from an older version? The previous domain is gone.**
-> On 0.15.14 and earlier, [download the 0.15.20 APK](https://github.com/mixsad/AirBridge/releases/download/v0.15.20/AirBridge-debug.apk) in your phone browser and install it over the existing app.
-> On 0.15.15 and later, use Settings → Version → Check for updates. If 0.15.20 is not yet listed, use the same link for a manual upgrade.
+> On 0.15.14 and earlier, [download the 0.15.21 APK](https://github.com/mixsad/AirBridge/releases/download/v0.15.21/AirBridge-debug.apk) in your phone browser and install it over the existing app.
+> On 0.15.15 and later, use Settings → Version → Check for updates.
 
 In-app update on 0.15.15+: fetch the latest GitHub Release → tap “Download and install” → the APK is downloaded from the official site → signature verified → system installer opens (the first time you'll be asked to allow “install unknown apps”).
 The desktop app checks for updates under Settings → Version & updates, verifies the package and replaces itself on restart.
@@ -125,7 +131,7 @@ The desktop app checks for updates under Settings → Version & updates, verifie
 
 ### 1. Install on the Android phone
 
-[Download the APK for Android 5.0 and later](https://github.com/mixsad/AirBridge/releases/download/v0.15.20/AirBridge-debug.apk) or build it with the commands below.
+[Download the APK for Android 5.0 and later](https://github.com/mixsad/AirBridge/releases/download/v0.15.21/AirBridge-debug.apk) or build it with the commands below.
 
 ```bash
 bash scripts/build.sh        # output: dist/AirBridge-debug.apk
@@ -140,7 +146,7 @@ It takes about 3 minutes and sends a test push to confirm your iPhone receives i
 
 ### 3. Configure a receiver
 
-- **Bark** (recommended): install Bark from the App Store on the iPhone, open it, and paste the key shown on its home screen into the app.
+- **Bark** (recommended): install Bark from the App Store on the iPhone, open Bark, tap the menu next to “Copy” on its home page and choose “Copy Key” or “Copy Address and Key”, then paste it here. Pasting a full push URL, an example command or JSON also extracts the Device Key.
   To encrypt verification codes: open Bark home → Push Encryption, choose AES256 + GCM and enter a 32-character random key (e.g. the output of `openssl rand -hex 16`); then put the same key into the “Encryption key” field of AirBridge's Bark channel and save. Leave IV on automatic — it doesn't need to match.
 - **Email**: enable SMTP and get an authorization code; set the recipient to the mailbox signed in on the iPhone.
 

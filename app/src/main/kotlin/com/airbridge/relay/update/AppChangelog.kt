@@ -12,6 +12,21 @@ object AppChangelog {
     /** 按时间倒序，只展示最近三个版本；手机端保持简短，详细内容放 GitHub Release。 */
     val recent: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            version = "0.15.21",
+            date = "2026-12-27",
+            notes = """
+                ### 新增
+
+                - 主导航支持左右全屏横滑切换页面，页面、底部导航和粒子随手指跟手移动；点击标签仍有过渡动画。
+                - 规则页直接显示已选应用名单，可展开查看全部；点开可按「全部 / 已选」切换、搜索应用名或包名并点按移除。
+
+                ### 修复
+
+                - Bark 通道粘贴 Bark 首页的示例命令、JSON 或「地址和密钥」时也能正确取出 Device Key。
+                - Bark 提示 failed to get device token 时，会说明怎么重新复制正确的密钥。
+            """.trimIndent()
+        ),
+        ChangelogEntry(
             version = "0.15.20",
             date = "2026-12-27",
             notes = """
@@ -48,18 +63,6 @@ object AppChangelog {
                 ### 其他
 
                 - 电脑端同步发布 0.15.19，版本号保持一致。
-            """.trimIndent()
-        ),
-        ChangelogEntry(
-            version = "0.15.18",
-            date = "2026-12-26",
-            notes = """
-                ### 重要说明
-
-                - 官网新域名 https://airbridge.traesite.cn
-                - 0.15.14 及更早版本点检查更新或下载会失败或打开空白页
-                - 请用手机浏览器打开上面网址，手动下载 0.15.18 覆盖安装一次
-                - 0.15.15 及以后版本可直接在 App 内更新
             """.trimIndent()
         )
     )
