@@ -28,10 +28,10 @@ import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -42,6 +42,10 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.airbridge.relay.core.AppGraph
 import com.airbridge.relay.data.Rules
+import com.airbridge.relay.ui.chosenPackages
+import com.airbridge.relay.ui.rememberPreviewRows
+import com.airbridge.relay.ui.rememberRuleApps
+import com.airbridge.relay.ui.selectedAppPreview
 
 @Composable
 fun RulesScreen(revision: Long) {
@@ -54,23 +58,11 @@ fun RulesScreen(revision: Long) {
     var excludeText by remember(rules.keywordExclude) { mutableStateOf(rules.keywordExclude.joinToString(", ")) }
     var dedupeText by remember(rules.dedupeSeconds) { mutableStateOf(rules.dedupeSeconds.toString()) }
     var newPackage by remember { mutableStateOf("") }
-    var apps by remember { mutableStateOf<List<AppOption>>(emptyList()) }
-    var appListLoaded by remember { mutableStateOf(false) }
     var showManual by remember { mutableStateOf(false) }
-
-    // 已安装应用只在进入页面或出现新包名时读一次；勾选已安装 App 不会反复重扫图标
-    val extras = remember(recentPackages, rules.notificationPackages) {
-        (recentPackages + rules.notificationPackages)
-            .filter { it !in Rules.DEFAULT_PACKAGES && it != context.packageName }
-            .toSet()
-    }
-    LaunchedEffect(extras) {
-        val known = apps.mapTo(HashSet()) { it.pkg }
-        if (!appListLoaded || extras.any { it !in known }) {
-            apps = loadAppOptions(context, extras)
-            appListLoaded = true
-        }
-    }
+    val selected = remember(rules.notificationPackages) { rules.chosenPackages }
+    val (apps, appListLoaded) = rememberRuleApps(selected, recentPackages, loadAll = true)
+    var expanded by rememberSaveable(rules.notificationMode, selected.isEmpty()) { mutableStateOf(false) }
+    val preview = rememberPreviewRows(apps, selected, expanded)
 
     fun update(block: (Rules) -> Rules) = AppGraph.settings.updateRules(block)
 
@@ -102,7 +94,6 @@ fun RulesScreen(revision: Long) {
 
             Spacer(Modifier.height(20.dp))
             val whitelist = rules.notificationMode == Rules.MODE_WHITELIST
-            val selected = rules.notificationPackages - Rules.DEFAULT_PACKAGES
             Row(
                 Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
@@ -144,8 +135,16 @@ fun RulesScreen(revision: Long) {
                         .padding(horizontal = 9.dp, vertical = 4.dp)
                 )
             }
-            Spacer(Modifier.height(14.dp))
+        }
 
+        selectedAppPreview(preview, selected.size, expanded, onExpand = { expanded = !expanded })
+
+        item("all-apps") {
+            Spacer(Modifier.height(14.dp))
+            if (selected.isNotEmpty()) {
+                SectionCaption("全部")
+                Spacer(Modifier.height(8.dp))
+            }
             if (!appListLoaded) {
                 Text(
                     "正在读取已安装的应用…",
@@ -255,7 +254,7 @@ fun RulesScreen(revision: Long) {
             }
         }
 
-        item {
+        item("keywords") {
             Spacer(Modifier.height(24.dp))
             CaptionWithAction(title = "关键词", action = "保存") {
                 update {
@@ -289,7 +288,7 @@ fun RulesScreen(revision: Long) {
             }
         }
 
-        item {
+        item("quiet-time") {
             Spacer(Modifier.height(24.dp))
             SectionCaption("免打扰时段")
             Spacer(Modifier.height(8.dp))
@@ -335,7 +334,7 @@ fun RulesScreen(revision: Long) {
             }
         }
 
-        item {
+        item("dedupe") {
             Spacer(Modifier.height(24.dp))
             CaptionWithAction(title = "去重", action = "保存") {
                 val seconds = dedupeText.toIntOrNull() ?: 0

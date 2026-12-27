@@ -26,7 +26,11 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -35,6 +39,10 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -53,15 +61,43 @@ data class AppOption(
     val icon: ImageBitmap?
 )
 
-/** 读取可选择的 App：桌面有入口的 + 最近通知来源等补充包，按中文名排序，过滤自身和默认系统包。 */
-suspend fun loadAppOptions(context: Context, extraPackages: Set<String>): List<AppOption> =
+internal data class RuleApps(val apps: List<AppOption> = emptyList(), val allLoaded: Boolean = false)
+
+/** 规则页只按包名读取已选项。进入完整选择器才查询桌面应用，反复勾选复用已加载的图标。 */
+@Composable
+internal fun rememberRuleApps(selected: Set<String>, recent: List<String>, loadAll: Boolean): RuleApps {
+    val context = LocalContext.current
+    var catalog by remember { mutableStateOf(RuleApps()) }
+    LaunchedEffect(selected, recent, loadAll) {
+        val packages = if (loadAll) selected + recent else selected
+        val scan = loadAll && !catalog.allLoaded
+        val known = catalog.apps.mapTo(HashSet()) { it.pkg }
+        val missing = packages - known - Rules.DEFAULT_PACKAGES - context.packageName
+        if (scan || missing.isNotEmpty()) {
+            catalog = RuleApps(
+                loadAppOptions(context, missing, scan, catalog.apps),
+                catalog.allLoaded || scan
+            )
+        }
+    }
+    return catalog
+}
+
+private suspend fun loadAppOptions(
+    context: Context,
+    extraPackages: Set<String>,
+    scan: Boolean,
+    cached: List<AppOption>
+): List<AppOption> =
     withContext(Dispatchers.IO) {
         val pm = context.packageManager
         val self = context.packageName
-        val result = LinkedHashMap<String, AppOption>()
+        val result = cached.associateByTo(LinkedHashMap()) { it.pkg }
 
-        val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-        val activities = runCatching { pm.queryIntentActivities(launcher, 0) }.getOrDefault(emptyList())
+        val activities = if (scan) {
+            val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+            runCatching { pm.queryIntentActivities(launcher, 0) }.getOrDefault(emptyList())
+        } else emptyList()
         activities.forEach { info ->
             val pkg = info.activityInfo?.packageName ?: return@forEach
             if (pkg == self || pkg in Rules.DEFAULT_PACKAGES || pkg in result) return@forEach
@@ -91,7 +127,7 @@ suspend fun loadAppOptions(context: Context, extraPackages: Set<String>): List<A
         }
 
         val collator = Collator.getInstance(Locale.CHINA)
-        result.values.sortedWith { a, b -> collator.compare(a.label, b.label) }
+        result.values.sortedWith(compareBy<AppOption, String>(collator) { it.label }.thenBy { it.pkg })
     }
 
 @Composable
@@ -120,7 +156,7 @@ fun InstalledAppGrid(
                         app = app,
                         selected = isSelected,
                         onClick = { onToggle(app.pkg, !isSelected) },
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f).semantics { toggleableState = ToggleableState(isSelected) }
                     )
                 }
                 repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
@@ -212,7 +248,7 @@ private fun AppIconTile(
             ) {
                 Icon(
                     Icons.Rounded.Check,
-                    contentDescription = "已选中",
+                    contentDescription = null,
                     tint = Color.White,
                     modifier = Modifier.size(12.dp)
                 )
@@ -221,6 +257,7 @@ private fun AppIconTile(
         Spacer(Modifier.height(6.dp))
         Text(
             app.label,
+            localize = false,
             style = MaterialTheme.typography.labelSmall,
             color = labelColor,
             fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,

@@ -8,6 +8,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -16,19 +17,24 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Apps
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -43,11 +49,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.airbridge.relay.core.AppGraph
 import com.airbridge.relay.data.Rules
+import com.airbridge.relay.i18n.AppLanguage
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -61,30 +72,21 @@ fun RulesScreen(revision: Long) {
     var excludeText by rememberSaveable(rules.keywordExclude) { mutableStateOf(rules.keywordExclude.joinToString(", ")) }
     var dedupeText by rememberSaveable(rules.dedupeSeconds) { mutableStateOf(rules.dedupeSeconds.toString()) }
     var showPicker by rememberSaveable { mutableStateOf(false) }
-    var query by rememberSaveable { mutableStateOf("") }
     val whitelist = rules.notificationMode == Rules.MODE_WHITELIST
-    val selected = rules.notificationPackages - Rules.DEFAULT_PACKAGES
+    var selectedOnly by rememberSaveable { mutableStateOf(false) }
     var newPackage by rememberSaveable { mutableStateOf("") }
-    var apps by remember { mutableStateOf<List<AppOption>>(emptyList()) }
-    var appListLoaded by remember { mutableStateOf(false) }
     var showManual by remember { mutableStateOf(false) }
-
-    // 已安装应用只在进入页面或出现新包名时读一次；勾选已安装 App 不会反复重扫图标
-    val extras = remember(recentPackages, rules.notificationPackages) {
-        (recentPackages + rules.notificationPackages)
-            .filter { it !in Rules.DEFAULT_PACKAGES && it != context.packageName }
-            .toSet()
-    }
-    LaunchedEffect(extras, showPicker) {
-        if (!showPicker) return@LaunchedEffect
-        val known = apps.mapTo(HashSet()) { it.pkg }
-        if (!appListLoaded || extras.any { it !in known }) {
-            apps = loadAppOptions(context, extras)
-            appListLoaded = true
-        }
-    }
+    val selected = remember(rules.notificationPackages) { rules.chosenPackages }
+    val (apps, appListLoaded) = rememberRuleApps(selected, recentPackages, loadAll = showPicker && !selectedOnly)
+    var expanded by rememberSaveable(rules.notificationMode, selected.isEmpty()) { mutableStateOf(false) }
+    val preview = rememberPreviewRows(apps, selected, expanded)
 
     fun update(block: (Rules) -> Rules) = AppGraph.settings.updateRules(block)
+
+    fun openPicker(onlySelected: Boolean) {
+        selectedOnly = onlySelected
+        showPicker = true
+    }
 
     SignalList(
         modifier = Modifier
@@ -113,13 +115,19 @@ fun RulesScreen(revision: Long) {
 
             Spacer(Modifier.height(10.dp))
             ActionLine(Icons.Outlined.Apps, if (whitelist) "选择要转发的 App" else "选择不转发的 App",
-                "已选 ${selected.size}") { showPicker = true }
+                "已选 ${selected.size}") { openPicker(false) }
         }
 
-        item {
+        selectedAppPreview(
+            preview, selected.size, expanded,
+            onExpand = { expanded = !expanded },
+            onOpen = { openPicker(true) }
+        )
+
+        item("keywords") {
             Spacer(Modifier.height(20.dp))
             CaptionWithAction(title = "关键词", action = "保存") {
-                android.widget.Toast.makeText(context, com.airbridge.relay.i18n.AppLanguage.translate("已保存"), android.widget.Toast.LENGTH_SHORT).show()
+                android.widget.Toast.makeText(context, AppLanguage.translate("已保存"), android.widget.Toast.LENGTH_SHORT).show()
                 update {
                     it.copy(
                         keywordInclude = includeText.splitToKeywords(),
@@ -151,7 +159,7 @@ fun RulesScreen(revision: Long) {
             }
         }
 
-        item {
+        item("quiet-time") {
             Spacer(Modifier.height(20.dp))
             SectionCaption("免打扰时段")
             Spacer(Modifier.height(8.dp))
@@ -200,12 +208,12 @@ fun RulesScreen(revision: Long) {
             }
         }
 
-        item {
+        item("dedupe") {
             Spacer(Modifier.height(20.dp))
             CaptionWithAction(title = "去重", action = "保存") {
                 val seconds = (dedupeText.toIntOrNull() ?: 0).coerceIn(0, 3600)
                 dedupeText = seconds.toString()
-                android.widget.Toast.makeText(context, com.airbridge.relay.i18n.AppLanguage.translate("已保存"), android.widget.Toast.LENGTH_SHORT).show()
+                android.widget.Toast.makeText(context, AppLanguage.translate("已保存"), android.widget.Toast.LENGTH_SHORT).show()
                 update { it.copy(dedupeSeconds = seconds) }
             }
             Spacer(Modifier.height(8.dp))
@@ -226,9 +234,12 @@ fun RulesScreen(revision: Long) {
         }
     }
     if (showPicker) {
-        val visible = remember(apps, query) {
-            val key = query.trim()
-            if (key.isBlank()) apps else apps.filter { it.label.contains(key, true) || it.pkg.contains(key, true) }
+        var query by rememberSaveable { mutableStateOf("") }
+        var searching by rememberSaveable { mutableStateOf(false) }
+        val list = rememberLazyListState()
+        val visible = remember(apps, query, selectedOnly, selected, appListLoaded) {
+            if (!selectedOnly && !appListLoaded) emptyList()
+            else apps.filterApps(if (selectedOnly) selected else null, query)
         }
         ModalBottomSheet(
             scrimColor = androidx.compose.ui.graphics.Color.Black.copy(alpha = .23f),
@@ -236,8 +247,8 @@ fun RulesScreen(revision: Long) {
             shape = SheetShape, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
             val typing = keyboardInset() > 0
             Column(signalSheetModifier().fillMaxWidth().fillMaxHeight().imePadding().padding(horizontal = 22.dp)) {
-                if (!typing) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                if (!typing && !searching) {
+                    Row(Modifier.heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(if (whitelist) "选择要转发的 App" else "选择不转发的 App",
                             style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                         if (selected.isNotEmpty()) Text("清空", color = accentColor(),
@@ -246,14 +257,53 @@ fun RulesScreen(revision: Long) {
                                 update { it.copy(notificationPackages = if (whitelist) emptySet() else Rules.DEFAULT_PACKAGES) }
                             }.padding(10.dp))
                     }
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(8.dp))
                 }
-                LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(vertical = 6.dp)) {
-                    item("search") {
-                        GlassTextField(query, { query = it }, "搜索应用", hint = "应用名或包名")
+                if (searching) {
+                    val focus = remember { FocusRequester() }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        val searchLabel = AppLanguage.translate("搜索应用")
+                        GlassTextField(
+                            value = query,
+                            onValueChange = {
+                                query = it
+                                list.requestScrollToItem(0)
+                            },
+                            label = "",
+                            hint = "应用名或包名",
+                            modifier = Modifier.weight(1f).focusRequester(focus)
+                                .semantics { contentDescription = searchLabel }
+                        )
+                        IconButton(onClick = {
+                            searching = false
+                            query = ""
+                            list.requestScrollToItem(0)
+                        }) {
+                            Icon(Icons.Rounded.Close, AppLanguage.translate("取消"))
+                        }
                     }
-                    item {
-                        Spacer(Modifier.height(8.dp))
+                    LaunchedEffect(focus) { focus.requestFocus() }
+                } else if (!typing) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.weight(1f)) {
+                            Segment(listOf("全部", "已选 ${selected.size}"), if (selectedOnly) 1 else 0) { tab ->
+                                if (selectedOnly != (tab == 1)) {
+                                    selectedOnly = tab == 1
+                                    list.requestScrollToItem(0)
+                                }
+                            }
+                        }
+                        Spacer(Modifier.width(6.dp))
+                        IconButton(onClick = {
+                            searching = true
+                            list.requestScrollToItem(0)
+                        }) {
+                            Icon(Icons.Rounded.Search, AppLanguage.translate("搜索应用"))
+                        }
+                    }
+                }
+                LazyColumn(Modifier.weight(1f), state = list, contentPadding = PaddingValues(vertical = 6.dp)) {
+                    if (!selectedOnly && !searching) item("manual") {
                         val arrowRotation by animateFloatAsState(
                             targetValue = if (showManual) 180f else 0f,
                             animationSpec = tween(150),
@@ -329,20 +379,32 @@ fun RulesScreen(revision: Long) {
                         }
                     }
                     if (visible.isEmpty()) item {
-                        Text(if (!appListLoaded) "正在读取已安装的应用…" else "没有匹配的应用",
-                            style = MaterialTheme.typography.bodyMedium, color = mutedTextColor(),
+                        val message = when {
+                            selectedOnly && selected.isEmpty() -> "已选 0"
+                            !selectedOnly && !appListLoaded -> "正在读取已安装的应用…"
+                            else -> "没有匹配的应用"
+                        }
+                        Text(message, style = MaterialTheme.typography.bodyMedium, color = mutedTextColor(),
                             modifier = Modifier.padding(vertical = 22.dp))
                     }
-                    items(visible.chunked(4), key = { group -> group.first().pkg }) { group ->
-                        InstalledAppGrid(group, selected, { pkg, on ->
-                            update {
-                                val next = if (on) it.notificationPackages + pkg else it.notificationPackages - pkg
-                                it.copy(notificationPackages = if (whitelist) next else next + Rules.DEFAULT_PACKAGES)
+                    if (selectedOnly) {
+                        items(visible, key = { "chosen-" + it.pkg }) { app ->
+                            CheckedAppRow(app, Modifier.animateItem()) {
+                                update { it.copy(notificationPackages = it.notificationPackages - app.pkg) }
                             }
-                        })
+                        }
+                    } else {
+                        items(visible.chunked(4), key = { group -> "all-" + group.first().pkg }) { group ->
+                            InstalledAppGrid(group, selected, { pkg, on ->
+                                update {
+                                    val next = if (on) it.notificationPackages + pkg else it.notificationPackages - pkg
+                                    it.copy(notificationPackages = if (whitelist) next else next + Rules.DEFAULT_PACKAGES)
+                                }
+                            })
+                        }
                     }
                 }
-                if (!typing) GlassButton("完成", { showPicker = false; query = "" }, Modifier.fillMaxWidth().padding(vertical = 12.dp))
+                if (!typing) GlassButton("完成", { showPicker = false }, Modifier.fillMaxWidth().padding(vertical = 12.dp))
             }
         }
     }

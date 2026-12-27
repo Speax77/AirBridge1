@@ -269,7 +269,7 @@ fun GlassTextField(
     }
 
     Column(modifier.fillMaxWidth().onSizeChanged { field = it }.bringIntoViewRequester(requester)) {
-        Text(
+        if (label.isNotEmpty()) Text(
             label,
             style = MaterialTheme.typography.bodySmall,
             color = mutedTextColor(),

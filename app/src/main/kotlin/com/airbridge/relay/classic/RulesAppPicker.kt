@@ -1,8 +1,5 @@
 package com.airbridge.relay.classic
 
-import android.content.Context
-import android.content.Intent
-import android.graphics.Bitmap
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -35,69 +32,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.core.graphics.drawable.toBitmap
 import com.airbridge.relay.data.Rules
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import java.text.Collator
-import java.util.Locale
-
-/** 规则页里可选的一个 App：包名、显示名和图标。 */
-data class AppOption(
-    val pkg: String,
-    val label: String,
-    val icon: ImageBitmap?
-)
-
-/** 读取可选择的 App：桌面有入口的 + 最近通知来源等补充包，按中文名排序，过滤自身和默认系统包。 */
-suspend fun loadAppOptions(context: Context, extraPackages: Set<String>): List<AppOption> =
-    withContext(Dispatchers.IO) {
-        val pm = context.packageManager
-        val self = context.packageName
-        val result = LinkedHashMap<String, AppOption>()
-
-        val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-        val activities = runCatching { pm.queryIntentActivities(launcher, 0) }.getOrDefault(emptyList())
-        activities.forEach { info ->
-            val pkg = info.activityInfo?.packageName ?: return@forEach
-            if (pkg == self || pkg in Rules.DEFAULT_PACKAGES || pkg in result) return@forEach
-            val label = runCatching { info.activityInfo.loadLabel(pm).toString() }
-                .getOrNull()?.trim().orEmpty()
-            val icon = runCatching {
-                info.activityInfo.loadIcon(pm)
-                    .toBitmap(96, 96, Bitmap.Config.ARGB_8888)
-                    .asImageBitmap()
-            }.getOrNull()
-            result[pkg] = AppOption(pkg, label.ifBlank { pkg }, icon)
-        }
-
-        extraPackages.forEach { pkg ->
-            if (pkg == self || pkg in Rules.DEFAULT_PACKAGES || pkg in result) return@forEach
-            val appInfo = runCatching { pm.getApplicationInfo(pkg, 0) }.getOrNull()
-            val label = appInfo?.let { runCatching { it.loadLabel(pm).toString() }.getOrNull() }
-                ?.trim().orEmpty()
-            val icon = appInfo?.let {
-                runCatching {
-                    it.loadIcon(pm)
-                        .toBitmap(96, 96, Bitmap.Config.ARGB_8888)
-                        .asImageBitmap()
-                }.getOrNull()
-            }
-            result[pkg] = AppOption(pkg, label.ifBlank { pkg }, icon)
-        }
-
-        val collator = Collator.getInstance(Locale.CHINA)
-        result.values.sortedWith { a, b -> collator.compare(a.label, b.label) }
-    }
+import com.airbridge.relay.ui.AppOption
 
 /** 两张并排的模式卡片：用动作描述代替“黑名单 / 白名单”，一眼知道选中后会怎样。 */
 @Composable
@@ -217,7 +163,7 @@ private fun ModeCard(
                 if (selected) {
                     Icon(
                         Icons.Rounded.Check,
-                        contentDescription = "已选中",
+                        contentDescription = null,
                         tint = Color.White,
                         modifier = Modifier.size(12.dp)
                     )
@@ -256,7 +202,7 @@ fun InstalledAppGrid(
                         app = app,
                         selected = isSelected,
                         onClick = { onToggle(app.pkg, !isSelected) },
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f).semantics { toggleableState = ToggleableState(isSelected) }
                     )
                 }
                 repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
@@ -363,7 +309,7 @@ private fun AppIconTile(
             ) {
                 Icon(
                     Icons.Rounded.Check,
-                    contentDescription = "已选中",
+                    contentDescription = null,
                     tint = Color.White,
                     modifier = Modifier.size(12.dp)
                 )
@@ -372,6 +318,7 @@ private fun AppIconTile(
         Spacer(Modifier.height(6.dp))
         Text(
             app.label,
+            localize = false,
             style = MaterialTheme.typography.labelSmall,
             color = labelColor,
             fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
