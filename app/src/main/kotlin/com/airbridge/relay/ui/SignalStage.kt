@@ -100,6 +100,7 @@ internal fun signalSheetModifier(): Modifier {
 @Composable
 internal fun SignalStage(
     form: SignalForm,
+    pager: TabPager<*>?,
     modifier: Modifier,
     header: @Composable () -> Unit,
     footer: @Composable () -> Unit,
@@ -125,13 +126,13 @@ internal fun SignalStage(
             LocalSheetHeight provides sheetLimit
         ) {
             Column(Modifier.fillMaxSize()) {
-                Box(Modifier.fillMaxWidth().height(headerHeight).padding(start = 24.dp, end = 24.dp, top = 9.dp)) {
+                Box(Modifier.fillMaxWidth().height(headerHeight).tabSwipe(pager).padding(start = 24.dp, end = 24.dp, top = 9.dp)) {
                     header()
                 }
                 // 横屏使用左右分栏。竖屏的锚点只由窗口高度决定，与导航和列表长度无关。
                 Box(touch.observe(Modifier.fillMaxWidth().weight(1f))) {
                     val left = if (wide) this@BoxWithConstraints.maxWidth * .37f else 0.dp
-                    SignalField(form, touch, if (wide) Modifier.width(left).fillMaxHeight()
+                    SignalField(form, touch, if (wide) Modifier.width(left).fillMaxHeight().tabSwipe(pager)
                         else Modifier.fillMaxWidth().height(field))
                     // 前景从工具栏下沿开始。只有列表自身的初始留白随内容滚走，粒子在其后独立绘制。
                     Column(Modifier.fillMaxSize().padding(start = left).imePadding()) {

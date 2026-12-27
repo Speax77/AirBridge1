@@ -26,9 +26,9 @@ internal val LocalSignalSpace = compositionLocalOf { 0.dp }
 
 /** 只在 UI 线程上由触摸写入、粒子帧读取，不让每次手指移动触发页面重组。 */
 internal class SignalTouch {
-    // 两页转场时新页优先，快速反向切换也能恢复原列表的深度。
+    // 两页同时出现时按各页的可见程度保护前景，预加载的相邻页不改变景深。
     private val offsets = mutableListOf<() -> Float>()
-    val recession get() = offsets.lastOrNull()?.invoke() ?: 0f
+    val recession get() = offsets.maxOfOrNull { it() } ?: 0f
     fun track(read: () -> Float): () -> Unit {
         offsets.add(read)
         return { offsets.remove(read) }
@@ -67,11 +67,12 @@ internal class SignalTouch {
 private fun signalSpace(owner: Any, offset: () -> Int): Dp {
     val space = LocalSignalSpace.current
     val touch = LocalSignalTouch.current
+    val visibility = LocalPageVisibility.current
     val distance = with(LocalDensity.current) { (space * .36f).toPx() }
-    DisposableEffect(touch, owner, distance) {
+    DisposableEffect(touch, owner, distance, visibility) {
         val release = if (touch != null && distance > 0f) touch.track {
             val t = (offset() / distance).coerceIn(0f, 1f)
-            t * t * (3f - 2f * t)
+            t * t * (3f - 2f * t) * (visibility() * 1.6f).coerceAtMost(1f)
         } else null
         onDispose { release?.invoke() }
     }

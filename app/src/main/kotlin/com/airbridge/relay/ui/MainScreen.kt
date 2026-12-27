@@ -37,7 +37,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.*
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.airbridge.relay.core.AppGraph
@@ -72,9 +74,6 @@ fun MainScreen(
     val onboardingDone = remember(revision) { AppGraph.settings.onboardingDone }
 
     // 状态提前声明：从设置里重走引导时，回来要清掉之前的二级页
-    var tab by rememberSaveable {
-        mutableStateOf(if (transferLink != null) Tab.TRANSFER else Tab.HOME)
-    }
     var subpage by rememberSaveable { mutableStateOf("") }
 
     val guide = if (!onboardingDone) rememberGuideNavigation() else null
@@ -82,6 +81,8 @@ fun MainScreen(
     val receiverMode = remember(revision) { AppGraph.settings.receiverRole }
     val pages = rememberSaveableStateHolder()
     val tabs = remember(receiverMode) { tabEntries(receiverMode) }
+    val order = remember(tabs) { tabs.map { it.tab } }
+    val pager = rememberTabPager(order, if (transferLink != null) Tab.TRANSFER else Tab.HOME)
     var pendingRelease by remember { mutableStateOf<ReleaseInfo?>(null) }
 
     val resumeTick = rememberResumeTick()
@@ -97,19 +98,19 @@ fun MainScreen(
     LaunchedEffect(onboardingDone, receiverMode) {
         if (!onboardingDone) {
             subpage = ""
-            tab = Tab.HOME
-        } else if (tabs.none { it.tab == tab }) tab = Tab.HOME
-    }
-    LaunchedEffect(onboardingDone, focusReceivedId) {
-        if (onboardingDone && focusReceivedId != null) {
-            subpage = ""
-            tab = Tab.HOME
+            pager.open(Tab.HOME)
         }
     }
-    LaunchedEffect(onboardingDone, transferLink) {
+    LaunchedEffect(onboardingDone, pager, focusReceivedId) {
+        if (onboardingDone && focusReceivedId != null) {
+            subpage = ""
+            pager.open(Tab.HOME)
+        }
+    }
+    LaunchedEffect(onboardingDone, pager, transferLink) {
         if (onboardingDone && transferLink != null) {
             subpage = ""
-            tab = Tab.TRANSFER
+            pager.open(Tab.TRANSFER)
         }
     }
     fun goBack() {
@@ -118,10 +119,11 @@ fun MainScreen(
     }
     BackHandler(enabled = onboardingDone && subpage.isNotEmpty(), onBack = ::goBack)
 
-    val form = signalForm(guide, subpage, tab, receiverMode, revision)
+    val form = signalForm(guide, subpage, pager.selected, receiverMode, revision)
     GlassScaffold { inset ->
         SignalStage(
             form = form,
+            pager = pager.takeIf { onboardingDone && subpage.isEmpty() },
             modifier = Modifier.padding(inset).consumeWindowInsets(inset),
             header = {
                 when {
@@ -132,7 +134,7 @@ fun MainScreen(
             },
             footer = {
                 if (onboardingDone && subpage.isEmpty() && !LocalKeyboardVisible.current) {
-                    TabBar(selected = tab, entries = tabs, onSelect = { tab = it })
+                    TabBar(pager, tabs)
                 }
             }
         ) {
@@ -152,35 +154,29 @@ fun MainScreen(
                     when (page) {
                         "settings" -> SettingsScreen(revision, onMinimalModeChange, initialRelease = pendingRelease)
                         "forward" -> CallForwardScreen(revision)
-                        else -> AnimatedContent(
-                            targetState = tab,
-                            transitionSpec = {
-                                val dx = if (targetState.ordinal > initialState.ordinal) 1 else -1
-                                (fadeIn(tween(190, 60)) + slideInHorizontally(tween(270)) { dx * it / 12 }) togetherWith
-                                    (fadeOut(tween(95)) + slideOutHorizontally(tween(160)) { -dx * it / 16 })
-                            },
-                            modifier = Modifier.fillMaxSize(),
-                            label = "tab"
-                        ) { current ->
-                            pages.SaveableStateProvider("$receiverMode-$current") {
-                                when (current) {
-                                    Tab.HOME -> if (receiverMode) {
-                                        ReceiverScreen(revision, focusReceivedId, onFocusConsumed)
-                                    } else {
-                                        HomeScreen(revision, onNavigate = { tab = it },
-                                            onOpenCallForward = { subpage = "forward" })
-                                    }
-                                    Tab.TRANSFER -> TransferScreen(
-                                        transferLink = transferLink,
-                                        onTransferLinkConsumed = onTransferLinkConsumed
-                                    )
-                                    Tab.CHANNELS -> ChannelsScreen(revision)
-                                    Tab.RULES -> RulesScreen(revision)
-                                    Tab.LOGS -> LogsScreen(
+                        else -> TabPages(pager, pages) { current ->
+                            when (current) {
+                                Tab.HOME -> if (receiverMode) {
+                                    ReceiverScreen(
                                         revision = revision,
-                                        onOpenChannels = { tab = if (receiverMode) Tab.HOME else Tab.CHANNELS }
+                                        active = pager.settled == Tab.HOME,
+                                        focusReceivedId = focusReceivedId.takeIf { pager.selected == Tab.HOME },
+                                        onFocusConsumed = onFocusConsumed
                                     )
+                                } else {
+                                    HomeScreen(revision, onNavigate = pager::select,
+                                        onOpenCallForward = { subpage = "forward" })
                                 }
+                                Tab.TRANSFER -> TransferScreen(
+                                    transferLink = transferLink.takeIf { pager.selected == Tab.TRANSFER },
+                                    onTransferLinkConsumed = onTransferLinkConsumed
+                                )
+                                Tab.CHANNELS -> ChannelsScreen(revision)
+                                Tab.RULES -> RulesScreen(revision)
+                                Tab.LOGS -> LogsScreen(
+                                    revision = revision,
+                                    onOpenChannels = { pager.select(if (receiverMode) Tab.HOME else Tab.CHANNELS) }
+                                )
                             }
                         }
                     }
@@ -200,13 +196,17 @@ fun MainScreen(
 
 // 指示器连贯移动，图标和文字留在原位，保持点击区域稳定。
 @Composable
-private fun TabBar(selected: Tab, entries: List<TabEntry>, onSelect: (Tab) -> Unit) {
-    val index = entries.indexOfFirst { it.tab == selected }.coerceAtLeast(0)
-    val position = animateFloatAsState(index.toFloat(), spring(.92f, 540f), label = "position")
-    Box(Modifier.fillMaxWidth().background(if (isAppDark()) Color(0xFF0E111A) else Color.White)
+private fun TabBar(pager: TabPager<Tab>, entries: List<TabEntry>) {
+    val selected = pager.selected
+    val direction = if (LocalLayoutDirection.current == LayoutDirection.Ltr) 1f else -1f
+    Box(Modifier.fillMaxWidth().tabSwipe(pager).background(if (isAppDark()) Color(0xFF0E111A) else Color.White)
         .navigationBarsPadding().padding(horizontal = 8.dp)) {
-        Box(Modifier.fillMaxWidth(1f / entries.size).graphicsLayer { translationX = size.width * position.value },
-            contentAlignment = Alignment.TopCenter) {
+        Box(
+            Modifier.fillMaxWidth(1f / entries.size).graphicsLayer {
+                translationX = size.width * pager.position * direction
+            },
+            contentAlignment = Alignment.TopCenter
+        ) {
             Box(Modifier.size(22.dp, 3.dp).background(accentColor(), CircleShape))
         }
         Row(Modifier.fillMaxWidth().heightIn(min = 70.dp)) {
@@ -216,7 +216,7 @@ private fun TabBar(selected: Tab, entries: List<TabEntry>, onSelect: (Tab) -> Un
                 val scale = animateFloatAsState(if (active) 1.08f else 1f, spring(.76f, 580f), label = "lift")
                 Column(
                     Modifier.weight(1f).semantics { this.selected = active; role = Role.Tab }
-                        .pressFade { onSelect(entry.tab) }.padding(top = 13.dp, bottom = 10.dp),
+                        .pressFade { pager.select(entry.tab) }.padding(top = 13.dp, bottom = 10.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Icon(entry.icon, null, tint = tone, modifier = Modifier.size(23.dp).graphicsLayer {

@@ -97,6 +97,7 @@ import java.util.Locale
 @Composable
 fun ReceiverScreen(
     revision: Long,
+    active: Boolean,
     focusReceivedId: Long? = null,
     onFocusConsumed: () -> Unit = {},
     onOpenSettings: () -> Unit = {}
@@ -159,8 +160,9 @@ fun ReceiverScreen(
     }
 
     // 从引导页「只做接收端」直接进来时还没有通知权限，这里补一次
-    LaunchedEffect(Unit) {
-        if (config.enabled) ensureNotificationPermission()
+    // 相邻页会在横滑时预加载，只有真正停到消息页才申请权限。
+    LaunchedEffect(active) {
+        if (active && config.enabled) ensureNotificationPermission()
     }
 
     fun persist(enabled: Boolean) {
