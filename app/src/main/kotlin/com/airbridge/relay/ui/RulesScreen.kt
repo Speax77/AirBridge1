@@ -171,28 +171,31 @@ fun RulesScreen(revision: Long) {
                     )
                 }
                 AnimatedVisibility(rules.quietHoursEnabled) {
-                Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    GlassButton(
-                        text = "开始 ${formatMinute(rules.quietStartMinute)}",
-                        onClick = {
-                            pickTime(context, rules.quietStartMinute) { picked ->
-                                update { it.copy(quietStartMinute = picked) }
-                            }
-                        },
-                        primary = false,
-                        modifier = Modifier.weight(1f)
-                    )
-                    GlassButton(
-                        text = "结束 ${formatMinute(rules.quietEndMinute)}",
-                        onClick = {
-                            pickTime(context, rules.quietEndMinute) { picked ->
-                                update { it.copy(quietEndMinute = picked) }
-                            }
-                        },
-                        primary = false,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
+                    Column {
+                        QuietRepeatPicker(rules, ::update)
+                        Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            GlassButton(
+                                text = "开始 ${formatMinute(rules.quietStartMinute)}",
+                                onClick = {
+                                    pickTime(context, rules.quietStartMinute) { picked ->
+                                        update { it.copy(quietStartMinute = picked) }
+                                    }
+                                },
+                                primary = false,
+                                modifier = Modifier.weight(1f)
+                            )
+                            GlassButton(
+                                text = "结束 ${formatMinute(rules.quietEndMinute)}",
+                                onClick = {
+                                    pickTime(context, rules.quietEndMinute) { picked ->
+                                        update { it.copy(quietEndMinute = picked) }
+                                    }
+                                },
+                                primary = false,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
                 }
             }
         }

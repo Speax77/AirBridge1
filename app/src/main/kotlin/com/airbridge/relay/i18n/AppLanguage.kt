@@ -152,10 +152,11 @@ object AppLanguage {
         for ((regex, template) in table.patterns) {
             val match = regex.matchEntire(text) ?: continue
             if (!template.contains('{')) return template
+            // 语言表从 {0} 起编号，捕获组从 1 开始。第 0 组是整个匹配。
             val groups = match.groupValues
             return Regex("\\{(\\d+)\\}").replace(template) { m ->
-                val index = m.groupValues[1].toIntOrNull() ?: -1
-                if (index in 1 until groups.size) groups[index] else m.value
+                val index = m.groupValues[1].toIntOrNull() ?: return@replace m.value
+                groups.getOrNull(index + 1) ?: m.value
             }
         }
         return text

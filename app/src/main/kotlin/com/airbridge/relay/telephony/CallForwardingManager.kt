@@ -1,12 +1,16 @@
 package com.airbridge.relay.telephony
 
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.telephony.SubscriptionManager
 import android.telephony.TelephonyManager
+import androidx.core.content.ContextCompat
 import java.util.Locale
 
 /**
@@ -18,6 +22,8 @@ import java.util.Locale
  */
 object CallForwardingManager {
 
+    val supportsUssd: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+    const val MANUAL_HINT = "此版本需在拨号盘选卡确认，无法定时转移。"
     const val MODE_ALWAYS = "ALWAYS"
     const val MODE_NO_ANSWER = "NO_ANSWER"
     const val MODE_BUSY = "BUSY"
@@ -94,11 +100,13 @@ object CallForwardingManager {
      * 双卡机器上用错卡发 MMI，轻则提示无效，重则转到另一张卡上。
      */
     fun effectiveSubId(context: Context, configured: Int): Int {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return -1
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_PHONE_STATE) != PackageManager.PERMISSION_GRANTED) return -1
         val infos = runCatching {
             context.getSystemService(SubscriptionManager::class.java)?.activeSubscriptionInfoList
         }.getOrNull().orEmpty()
         if (infos.isEmpty()) {
-            return if (SubscriptionManager.isValidSubscriptionId(configured)) {
+            return if (configured >= 0) {
                 configured
             } else {
                 SubscriptionManager.INVALID_SUBSCRIPTION_ID
@@ -126,9 +134,18 @@ object CallForwardingManager {
         checkFailureText: Boolean = true,
         onResult: (Outcome) -> Unit
     ) {
+        // 旧系统没有 USSD 回调，只允许在前台打开拨号盘，不代替用户拨号。
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.CALL_PHONE) != PackageManager.PERMISSION_GRANTED
+        ) {
+            val reason = if (supportsUssd) "需要电话权限" else MANUAL_HINT
+            if (allowDialerFallback) dialFallback(context, mmi, reason, onResult)
+            else onResult(Outcome(reason, false, failed = true))
+            return
+        }
         val base = context.getSystemService(TelephonyManager::class.java)
         val sub = effectiveSubId(context, subId)
-        val telephony = if (SubscriptionManager.isValidSubscriptionId(sub)) {
+        val telephony = if (sub >= 0) {
             runCatching { base?.createForSubscriptionId(sub) }.getOrNull() ?: base
         } else {
             base
@@ -185,8 +202,15 @@ object CallForwardingManager {
     fun cancelAll(
         context: Context,
         subId: Int,
+        manualMode: String? = null,
         onResult: (Outcome) -> Unit
     ) {
+        if (!supportsUssd) {
+            // 一次只交给拨号盘一条指令，防止连续弹出拨号盘或误报全部取消成功。
+            if (manualMode != null) dialFallback(context, mmi(Action.CANCEL, manualMode), MANUAL_HINT, onResult)
+            else onResult(Outcome(MANUAL_HINT, false, failed = true))
+            return
+        }
         val codes = ALL_MODES.map { mmi(Action.CANCEL, it) }
         val handler = Handler(Looper.getMainLooper())
         var index = 0
@@ -240,6 +264,9 @@ object CallForwardingManager {
 
     /** 当前可用的卡槽：subscriptionId to 展示名。 */
     fun simSlots(context: Context): List<Pair<Int, String>> {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.READ_PHONE_STATE) != PackageManager.PERMISSION_GRANTED
+        ) return emptyList()
         val manager = context.getSystemService(SubscriptionManager::class.java) ?: return emptyList()
         val infos = runCatching { manager.activeSubscriptionInfoList }.getOrNull().orEmpty()
         return infos.map { info ->

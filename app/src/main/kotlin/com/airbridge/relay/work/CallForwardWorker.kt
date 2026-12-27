@@ -18,7 +18,7 @@ class CallForwardWorker(appContext: Context, params: WorkerParameters) : Corouti
         RelayService.ensureRunning(applicationContext)
         val settings = AppGraph.settings
         val config = settings.callForward
-        if (!config.scheduleEnabled || config.targetNumber.isBlank()) return Result.success()
+        if (!CallForwardingManager.supportsUssd || !config.scheduleEnabled || config.targetNumber.isBlank()) return Result.success()
 
         val target = CallForwardingManager.normalizeNumber(config.targetNumber)
         if (target.isEmpty()) {

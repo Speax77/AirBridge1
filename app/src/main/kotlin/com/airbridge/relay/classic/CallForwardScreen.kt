@@ -84,7 +84,7 @@ fun CallForwardScreen(revision: Long, onBack: () -> Unit) {
             busy = false
             message = outcome.message
             when {
-                outcome.failed -> Unit
+                outcome.failed || outcome.viaDialer -> Unit
                 action == CallForwardingManager.Action.ACTIVATE -> AppGraph.settings.setCallForwardActive(true)
                 action == CallForwardingManager.Action.CANCEL -> AppGraph.settings.setCallForwardActive(false)
                 else -> Unit
@@ -102,10 +102,10 @@ fun CallForwardScreen(revision: Long, onBack: () -> Unit) {
         if (busy) return
         busy = true
         message = "正在依次关闭无条件 / 无应答 / 遇忙 / 不可及 …"
-        CallForwardingManager.cancelAll(context, config.simSlot) { outcome ->
+        CallForwardingManager.cancelAll(context, config.simSlot, config.mode) { outcome ->
             busy = false
             message = outcome.message
-            if (!outcome.failed) AppGraph.settings.setCallForwardActive(false)
+            if (!outcome.failed && !outcome.viaDialer) AppGraph.settings.setCallForwardActive(false)
             AppGraph.settings.updateCallForward { it.copy(lastMessage = outcome.message) }
         }
     }
@@ -246,7 +246,7 @@ fun CallForwardScreen(revision: Long, onBack: () -> Unit) {
 
                 Spacer(Modifier.height(10.dp))
                 GlassButton(
-                    text = if (busy) "正在关闭…" else "关闭呼叫转移",
+                    text = if (busy) "正在关闭…" else if (CallForwardingManager.supportsUssd) "关闭呼叫转移" else "关闭所选转移",
                     onClick = ::cancelAll,
                     modifier = Modifier.fillMaxWidth(),
                     enabled = !busy,
@@ -291,6 +291,11 @@ fun CallForwardScreen(revision: Long, onBack: () -> Unit) {
 
         item {
             Spacer(Modifier.height(24.dp))
+            if (!CallForwardingManager.supportsUssd) {
+                Text(CallForwardingManager.MANUAL_HINT, style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                return@item
+            }
             SectionCaption("定时开关")
             Spacer(Modifier.height(8.dp))
             GlassCard {

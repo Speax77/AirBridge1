@@ -2,6 +2,7 @@ package com.airbridge.relay.collect
 
 import android.app.Notification
 import android.app.Person
+import android.os.Build
 import android.os.Bundle
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
@@ -56,7 +57,9 @@ class NotificationCollector : NotificationListenerService() {
 
         var title = take(extras?.getCharSequence(Notification.EXTRA_TITLE))
         val titleBig = take(extras?.getCharSequence(Notification.EXTRA_TITLE_BIG))
-        val conversationTitle = take(extras?.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE))
+        val conversationTitle = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            take(extras?.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE))
+        } else ""
 
         val bigText = take(extras?.getCharSequence(Notification.EXTRA_BIG_TEXT))
         val plainText = take(extras?.getCharSequence(Notification.EXTRA_TEXT))
@@ -146,11 +149,15 @@ class NotificationCollector : NotificationListenerService() {
     /** 会话样式（MessagingStyle）的最新一条：发送者 + 正文。 */
     @Suppress("DEPRECATION")
     private fun messagingText(extras: Bundle?): Pair<String, String>? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return null
         val raw = extras?.getParcelableArray(Notification.EXTRA_MESSAGES) ?: return null
         val last = raw.lastOrNull() as? Bundle ?: return null
         val body = last.getCharSequence("text")?.toString()?.trim().orEmpty()
         if (body.isEmpty() || isPlaceholder(body)) return null
-        val sender = ((last.getParcelable("sender_person") as? Person)?.name ?: last.getCharSequence("sender"))
+        val personName = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            (last.getParcelable("sender_person") as? Person)?.name
+        } else null
+        val sender = (personName ?: last.getCharSequence("sender"))
             ?.toString()?.trim().orEmpty()
         return sender.takeUnless { isPlaceholder(it) }.orEmpty() to body
     }

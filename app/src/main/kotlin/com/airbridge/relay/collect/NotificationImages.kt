@@ -8,6 +8,7 @@ import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.Icon
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.view.View
 import android.view.ViewGroup
@@ -38,6 +39,7 @@ object NotificationImages {
 
     /** 会话通知最新一条消息里的图片，URI 方式可以保留 GIF 原始字节。 */
     private fun messaging(context: Context, extras: Bundle?): EventImage? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return null
         val raw = extras?.getParcelableArray(Notification.EXTRA_MESSAGES) ?: return null
         val last = raw.lastOrNull() as? Bundle ?: return null
         var bitmap: Bitmap? = null
@@ -47,13 +49,13 @@ object NotificationImages {
             val value = runCatching { last.get(key) }.getOrNull() ?: continue
             when (value) {
                 is Bitmap -> if (bitmap == null) bitmap = value
-                is Icon -> if (bitmap == null) bitmap = iconToBitmap(context, value)
                 is Uri -> if (uri == null) uri = value
                 is String -> when {
                     value.startsWith("image/") -> uriMime = value
                     key.contains("uri", ignoreCase = true) &&
                         (value.startsWith("content://") || value.startsWith("file://")) -> uri = Uri.parse(value)
                 }
+                else -> if (bitmap == null) bitmap = iconToBitmap(context, value)
             }
         }
         uri?.let { ImageStore.saveUri(context, it, uriMime) }?.let { return it }
@@ -77,8 +79,7 @@ object NotificationImages {
             val value = runCatching { extras.get(key) }.getOrNull() ?: continue
             val bitmap = when (value) {
                 is Bitmap -> value
-                is Icon -> iconToBitmap(context, value)
-                else -> null
+                else -> iconToBitmap(context, value)
             } ?: continue
             if (bitmap.width >= MIN_SIDE && bitmap.height >= MIN_SIDE) {
                 return ImageStore.saveBitmap(context, bitmap)
@@ -122,8 +123,10 @@ object NotificationImages {
         return result
     }
 
-    private fun iconToBitmap(context: Context, icon: Icon): Bitmap? =
-        runCatching { drawableToBitmap(icon.loadDrawable(context)) }.getOrNull()
+    private fun iconToBitmap(context: Context, icon: Any): Bitmap? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M || icon !is Icon) return null
+        return runCatching { drawableToBitmap(icon.loadDrawable(context)) }.getOrNull()
+    }
 
     private fun drawableToBitmap(drawable: Drawable?): Bitmap? {
         if (drawable == null) return null

@@ -1,7 +1,6 @@
 package com.airbridge.relay.ui
 
 import android.Manifest
-import android.app.NotificationManager
 import android.content.pm.PackageManager
 import android.os.Build
 import android.widget.Toast
@@ -66,10 +65,8 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.airbridge.relay.AirBridgeApp
 import com.airbridge.relay.core.AppGraph
 import com.airbridge.relay.core.EventType
 import com.airbridge.relay.data.AppDatabase
@@ -140,12 +137,8 @@ fun ReceiverScreen(
             ) == PackageManager.PERMISSION_GRANTED
     }
     val notificationQuiet = remember(resumeTick, permissionTick) {
-        val manager = context.getSystemService(NotificationManager::class.java)
-        val channel = manager?.getNotificationChannel(AirBridgeApp.CHANNEL_INBOX)
-        val enabled = NotificationManagerCompat.from(context).areNotificationsEnabled()
-        !enabled || channel == null ||
-            channel.importance < NotificationManager.IMPORTANCE_HIGH ||
-            (channel.sound == null && !channel.shouldVibrate())
+        val status = Perms.snapshot(context)
+        !status.notificationsEnabled || !status.inboxChannelHigh || !status.notificationsAlerting
     }
 
     val notificationPermission = rememberLauncherForActivityResult(

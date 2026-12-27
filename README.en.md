@@ -5,9 +5,9 @@
 Forward **SMS / verification codes / app notifications / missed calls** from an Android spare phone to your iPhone, another Android phone, or your computer (macOS / Windows) — plus QR-scanned file transfer both ways over your own Wi-Fi.
 
 ![license](https://img.shields.io/badge/license-PolyForm%20Noncommercial%201.0.0-blue)
-![platform](https://img.shields.io/badge/Android-8.0%2B-3DDC84)
+![platform](https://img.shields.io/badge/Android-5.0%2B-3DDC84)
 ![desktop](https://img.shields.io/badge/Desktop-macOS%20%7C%20Windows-3565CC)
-![version](https://img.shields.io/badge/version-0.15.19-lightgrey)
+![version](https://img.shields.io/badge/version-0.15.20-lightgrey)
 
 <p align="center">
   <img src="docs/images/app-status-01519.jpg" width="30%" alt="AirBridge 0.15.19 particle status screen">
@@ -25,7 +25,13 @@ Forward **SMS / verification codes / app notifications / missed calls** from an 
   <img src="docs/images/desktop-transfer.png" width="49%" alt="AirBridge Desktop LAN transfer">
 </p>
 
-## What's new in 0.15.19
+## What's new in 0.15.20
+
+- AirBridge now installs on **Android 5.0 and later**, including Android 7. On Android 5.0 through 7.1, confirm call forwarding changes in the dialer. Scheduled switching requires Android 8.0 or later.
+- **Quiet hours** can repeat on workdays, rest days, weekdays, weekends or specific days of the week. Existing schedules still run daily. Overnight intervals follow the day they start.
+- Workdays and rest days account for mainland China's holidays and weekend workdays for 2025–2027 offline. Other years use Monday through Friday as workdays.
+
+## Recent interface and feature updates
 
 - **New particle interface**: idle, connected, paused and disconnected are no longer just icons — one breathing cloud of particles changes form with the state. Switch pages and the particles stay in place and reshape while lists glide out from their centre.
 - **Dark by default**: the app opens in dark mode after install. Switch between dark, light and follow-system in Settings → Appearance.
@@ -54,7 +60,7 @@ So I built this app: leave the Android spare somewhere with power and a network,
 - **9 sending channels**: Bark, Feishu, WeCom, DingTalk, Telegram, ntfy, **Desktop**, Email SMTP, and custom Webhook.
 - **Encrypted Bark push (0.15.17+)**: the Bark channel accepts an AES-256-GCM key (16 / 24 / 32 characters map to AES-128/192/256; 32 recommended) and then sends ciphertext only. “Save to Bark history” can be turned off (isArchive=0), and “Auto-expiry” removes notifications after a chosen time (ttl).
 - **Android → Android**: install the same APK on the receiver, choose “Receiver” on first launch, and enter the same ntfy server and topic — no separate ntfy client needed. The guide reminds you to enable ntfy on the sender too; the receiver skips SMS and phone permissions.
-- **Carrier call forwarding**: activate / check / cancel, supporting unconditional and no-answer forwarding, with scheduled switching.
+- **Carrier call forwarding**: activate / check / cancel, supporting unconditional and no-answer forwarding, with scheduled switching on Android 8.0 and later.
   “Cancel” attempts to clear all four forwarding types (unconditional / no answer / busy / unreachable).
 - **Pause forwarding**: stop all outgoing messages with one tap; collection and queue are kept and flushed on resume.
 - **One-tap stop listening**: tap “Stop listening” on the status screen to stop the foreground service, remove the persistent notification, and stop reading SMS / notifications / calls. Tap “Start listening” to resume; stays off after app or phone restarts.
@@ -103,11 +109,11 @@ Download from [GitHub Releases](https://github.com/mixsad/AirBridge/releases) (`
 
 - **Website**: <https://airbridge.traesite.cn> (Chinese and English pages; APK and desktop downloads live here)
 - **GitHub Releases**: <https://github.com/mixsad/AirBridge/releases>
-- Android APK: current version **0.15.19**, about 21 MB, requires **Android 8.0 or newer**; the sender, the receiver and LAN transfer all use the same APK.
+- Android APK: current version **0.15.20**, about 22 MB, requires **Android 5.0 or newer**; the sender, the receiver and LAN transfer all use the same APK.
 - Desktop: `mac-arm64` (Apple silicon), `mac-x64` (Intel Macs), `win-x64` (Windows 64-bit).
 
 > **Upgrading from an older version? The previous domain is gone.**
-> Versions 0.15.14 and earlier cannot update in-app: open **https://airbridge.traesite.cn** in your phone browser and install 0.15.19 over the top once (your data stays).
+> Versions 0.15.14 and earlier cannot update in-app: open **https://airbridge.traesite.cn** in your phone browser and install 0.15.20 over the top once (your data stays).
 > Versions 0.15.15 and later can update directly from Settings → Version → Check for updates.
 
 In-app update on 0.15.15+: fetch the latest GitHub Release → tap “Download and install” → the APK is downloaded from the official site → signature verified → system installer opens (the first time you'll be asked to allow “install unknown apps”).

@@ -163,10 +163,11 @@ object UpdateDownloader {
         File(state.apkPath).takeIf { it.exists() && it.length() > 0 }
 
     fun canInstall(context: Context): Boolean =
-        context.packageManager.canRequestPackageInstalls()
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.O || context.packageManager.canRequestPackageInstalls()
 
     /** 打开系统「安装未知应用」授权页；失败则退回应用详情页。 */
     fun openInstallSettings(context: Context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val app = context.applicationContext
         val direct = Intent(
             Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,

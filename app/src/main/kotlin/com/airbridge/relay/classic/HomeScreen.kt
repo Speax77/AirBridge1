@@ -95,7 +95,9 @@ enum class InfoTopic(val title: String, val body: String) {
     ),
     PHONE(
         "电话权限",
-        "电话状态用来知道有电话打进来；通话记录用来读来电号码；拨打电话用来发指令设置呼叫转移。"
+        if (com.airbridge.relay.telephony.CallForwardingManager.supportsUssd)
+            "电话状态用来知道有电话打进来；通话记录用来读来电号码；拨打电话用来发指令设置呼叫转移。"
+        else "电话状态用于检测来电，通话记录用于读取来电号码。"
     )
 }
 

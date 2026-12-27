@@ -39,6 +39,7 @@ object FlushScheduler {
         WorkManager.getInstance(context)
             .enqueueUniquePeriodicWork(UNIQUE_PERIODIC, ExistingPeriodicWorkPolicy.KEEP, flush)
 
+        if (!com.airbridge.relay.telephony.CallForwardingManager.supportsUssd) return
         val forward = PeriodicWorkRequestBuilder<CallForwardWorker>(15, TimeUnit.MINUTES).build()
         WorkManager.getInstance(context)
             .enqueueUniquePeriodicWork(UNIQUE_CALL_FORWARD, ExistingPeriodicWorkPolicy.KEEP, forward)

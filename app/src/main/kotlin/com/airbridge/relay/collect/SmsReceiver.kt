@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.PowerManager
 import android.provider.Telephony
+import androidx.core.content.getSystemService
 import com.airbridge.relay.core.AppGraph
 import com.airbridge.relay.core.EventType
 import com.airbridge.relay.core.Relay
@@ -51,7 +52,7 @@ class SmsReceiver : BroadcastReceiver() {
     }
 
     private fun acquireWakeLock(context: Context): PowerManager.WakeLock? {
-        val pm = context.getSystemService(PowerManager::class.java) ?: return null
+        val pm = context.getSystemService<PowerManager>() ?: return null
         return runCatching {
             pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "AirBridge:sms-forward").apply {
                 setReferenceCounted(false)

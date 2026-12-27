@@ -1,7 +1,10 @@
 package com.airbridge.relay.core
 
+import com.airbridge.relay.data.QuietRepeat
 import com.airbridge.relay.data.Rules
-import java.util.Calendar
+import java.time.Instant
+import java.time.LocalDateTime
+import java.time.ZoneId
 
 object RuleEngine {
 
@@ -42,11 +45,26 @@ object RuleEngine {
         }
 
     private fun inQuietHours(now: Long, rules: Rules): Boolean {
-        val calendar = Calendar.getInstance().apply { timeInMillis = now }
-        val minute = calendar.get(Calendar.HOUR_OF_DAY) * 60 + calendar.get(Calendar.MINUTE)
+        val local = LocalDateTime.ofInstant(Instant.ofEpochMilli(now), ZoneId.systemDefault())
+        val minute = local.hour * 60 + local.minute
         val start = rules.quietStartMinute
         val end = rules.quietEndMinute
-        return if (start <= end) minute in start until end else minute >= start || minute < end
+        // 包含开始，不含结束。跨午夜的凌晨部分属于前一天开启的同一段免打扰。
+        val date = when {
+            start == end -> return false
+            start < end -> if (minute in start until end) local.toLocalDate() else return false
+            minute >= start -> local.toLocalDate()
+            minute < end -> local.toLocalDate().minusDays(1)
+            else -> return false
+        }
+        return when (rules.quietRepeat) {
+            QuietRepeat.DAILY -> true
+            QuietRepeat.WORKDAYS -> ChinaWorkCalendar.isWorkday(date)
+            QuietRepeat.REST_DAYS -> !ChinaWorkCalendar.isWorkday(date)
+            QuietRepeat.WEEKDAYS -> date.dayOfWeek.value <= 5
+            QuietRepeat.WEEKENDS -> date.dayOfWeek.value >= 6
+            QuietRepeat.CUSTOM -> date.dayOfWeek.value in rules.quietWeekdays
+        }
     }
 
     private fun isUrgent(event: RelayEvent): Boolean =

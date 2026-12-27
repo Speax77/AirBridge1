@@ -4,6 +4,8 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
+import android.os.Build
+import androidx.core.content.getSystemService
 import java.net.Inet4Address
 import java.net.Socket
 
@@ -24,8 +26,7 @@ internal object LanNetwork {
     /** 当前 Wi-Fi / 以太网上的局域网 IPv4 地址，优先取系统默认网络。 */
     fun findAddress(): Inet4Address? {
         val cm = connectivity() ?: return null
-        val active = runCatching { cm.activeNetwork }.getOrNull()
-        val networks = lanNetworks(cm).sortedByDescending { it == active }
+        val networks = lanNetworks(cm)
         for (network in networks) {
             val props = runCatching { cm.getLinkProperties(network) }.getOrNull() ?: continue
             val address = props.linkAddresses
@@ -40,21 +41,23 @@ internal object LanNetwork {
     /** 把新建的 Socket 绑到局域网网络，后续 connect 就只走这个网络。 */
     fun bind(socket: Socket) {
         val cm = connectivity() ?: return
-        val active = runCatching { cm.activeNetwork }.getOrNull()
-        val networks = lanNetworks(cm).sortedByDescending { it == active }
+        val networks = lanNetworks(cm)
         val network = networks.firstOrNull() ?: return
         runCatching { network.bindSocket(socket) }
     }
 
     private fun connectivity(): ConnectivityManager? =
-        appContext?.getSystemService(ConnectivityManager::class.java)
+        appContext?.getSystemService<ConnectivityManager>()
 
     private fun lanNetworks(cm: ConnectivityManager): List<Network> {
         val networks = runCatching { cm.allNetworks }.getOrNull() ?: return emptyList()
+        val active = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            runCatching { cm.activeNetwork }.getOrNull()
+        } else null
         return networks.filter { network ->
             val caps = runCatching { cm.getNetworkCapabilities(network) }.getOrNull() ?: return@filter false
             caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
                 caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
-        }
+        }.sortedByDescending { it == active }
     }
 }

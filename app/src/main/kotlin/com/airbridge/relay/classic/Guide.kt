@@ -1,6 +1,5 @@
 package com.airbridge.relay.classic
 
-import android.Manifest
 import android.content.ClipboardManager
 import android.content.Context
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -153,13 +152,7 @@ data class SetupState(
     }
 }
 
-val ALL_PERMISSIONS = arrayOf(
-    Manifest.permission.RECEIVE_SMS,
-    Manifest.permission.READ_PHONE_STATE,
-    Manifest.permission.READ_CALL_LOG,
-    Manifest.permission.CALL_PHONE,
-    Manifest.permission.POST_NOTIFICATIONS
-)
+val ALL_PERMISSIONS = Perms.relayPermissions()
 
 private fun setupStateFrom(snapshot: Perms.Snapshot): SetupState = SetupState(
     sms = snapshot.sms,
@@ -1008,7 +1001,7 @@ private fun PermissionsStep(
         PermRow("短信", "接收短信", state.sms)
         PermRow("电话状态", "知道有电话打进来", state.phone)
         PermRow("通话记录", "识别来电号码与时间", state.callLog)
-        PermRow("拨打电话", "设置呼叫转移", state.callPhone)
+        if (CallForwardingManager.supportsUssd) PermRow("拨打电话", "设置呼叫转移", state.callPhone)
         PermRow("通知", "显示常驻通知", state.postNotifications)
         Spacer(Modifier.height(14.dp))
         GlassButton(
@@ -1548,7 +1541,7 @@ private fun CallForwardStep(receiverPlatform: ReceiverPlatform?) {
                 CallForwardingManager.execute(context, initial.simSlot, mmi) { outcome ->
                     busy = false
                     message = outcome.message
-                    if (!outcome.failed) AppGraph.settings.setCallForwardActive(true)
+                    if (!outcome.failed && !outcome.viaDialer) AppGraph.settings.setCallForwardActive(true)
                     AppGraph.settings.updateCallForward { it.copy(lastMessage = outcome.message) }
                 }
             },
@@ -1559,14 +1552,14 @@ private fun CallForwardStep(receiverPlatform: ReceiverPlatform?) {
         )
         Spacer(Modifier.height(10.dp))
         GlassButton(
-            text = if (busy) "正在关闭…" else "关闭呼叫转移",
+            text = if (busy) "正在关闭…" else if (CallForwardingManager.supportsUssd) "关闭呼叫转移" else "关闭所选转移",
             onClick = {
                 busy = true
                 message = "正在依次关闭无条件 / 无应答 / 遇忙 / 不可及 …"
-                CallForwardingManager.cancelAll(context, initial.simSlot) { outcome ->
+                CallForwardingManager.cancelAll(context, initial.simSlot, mode) { outcome ->
                     busy = false
                     message = outcome.message
-                    if (!outcome.failed) AppGraph.settings.setCallForwardActive(false)
+                    if (!outcome.failed && !outcome.viaDialer) AppGraph.settings.setCallForwardActive(false)
                     AppGraph.settings.updateCallForward { it.copy(lastMessage = outcome.message) }
                 }
             },

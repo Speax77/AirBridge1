@@ -1,10 +1,14 @@
 package com.airbridge.relay.util
 
+import android.Manifest
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
 import com.airbridge.relay.AirBridgeApp
 import com.airbridge.relay.MainActivity
 import com.airbridge.relay.R
@@ -44,7 +48,7 @@ object Notify {
             .setAutoCancel(true)
             .setOnlyAlertOnce(true)
             .build()
-        runCatching { NotificationManagerCompat.from(context).notify(ID_STUCK, notification) }
+        post(context, ID_STUCK, notification)
     }
 
     /**
@@ -119,7 +123,7 @@ object Notify {
         }
 
         // Android 13+ 没给通知权限时这里会静默失败，页面里会提示去授权
-        runCatching { NotificationManagerCompat.from(context).notify(notificationId, builder.build()) }
+        post(context, notificationId, builder.build())
     }
 
     /** 局域网收到文件时提醒用户保存位置。 */
@@ -139,7 +143,14 @@ object Notify {
             .setAutoCancel(true)
             .setOnlyAlertOnce(true)
             .build()
-        runCatching { NotificationManagerCompat.from(context).notify(ID_TRANSFER, notification) }
+        post(context, ID_TRANSFER, notification)
+    }
+
+    private fun post(context: Context, id: Int, notification: android.app.Notification) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) return
+        runCatching { NotificationManagerCompat.from(context).notify(id, notification) }
     }
 
     fun clear(context: Context) {

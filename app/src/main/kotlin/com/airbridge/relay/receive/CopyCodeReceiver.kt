@@ -6,13 +6,14 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.getSystemService
 
 /** 通知上的「复制验证码」按钮。 */
 class CopyCodeReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
         val code = intent.getStringExtra(EXTRA_CODE) ?: return
-        val clipboard = context.getSystemService(ClipboardManager::class.java) ?: return
+        val clipboard = context.getSystemService<ClipboardManager>() ?: return
         clipboard.setPrimaryClip(ClipData.newPlainText("验证码", code))
 
         val notificationId = intent.getIntExtra(EXTRA_NOTIFICATION_ID, 0)

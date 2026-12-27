@@ -118,6 +118,7 @@ class MainActivity : ComponentActivity() {
      * 这里在同分辨率下选刷新率最高的显示模式，省电模式下仍尊重系统限制。
      */
     private fun applyHighRefreshRate() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return
         try {
             if (getSystemService(PowerManager::class.java)?.isPowerSaveMode == true) return
             @Suppress("DEPRECATION")

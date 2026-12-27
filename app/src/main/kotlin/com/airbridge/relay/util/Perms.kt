@@ -2,7 +2,6 @@ package com.airbridge.relay.util
 
 import android.Manifest
 import android.app.ActivityManager
-import android.app.NotificationManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -14,6 +13,7 @@ import android.os.PowerManager
 import android.provider.Settings
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import androidx.core.content.getSystemService
 import com.airbridge.relay.AirBridgeApp
 import com.airbridge.relay.service.RelayService
 
@@ -50,28 +50,39 @@ object Perms {
         "com.iqoo.secure" to "com.iqoo.secure.ui.phoneoptimize.AddWhiteListActivity"
     )
 
+    // 旧系统用拨号盘确认转移，不向用户申请用不到的直接拨号权限。
+    fun relayPermissions(): Array<String> = buildList {
+        add(Manifest.permission.RECEIVE_SMS)
+        add(Manifest.permission.READ_PHONE_STATE)
+        add(Manifest.permission.READ_CALL_LOG)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) add(Manifest.permission.CALL_PHONE)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) add(Manifest.permission.POST_NOTIFICATIONS)
+    }.toTypedArray()
+
     fun snapshot(context: Context): Snapshot {
-        val manager = context.getSystemService(NotificationManager::class.java)
-        val inboxChannel = manager?.getNotificationChannel(AirBridgeApp.CHANNEL_INBOX)
-        val activityManager = context.getSystemService(ActivityManager::class.java)
+        val manager = NotificationManagerCompat.from(context)
+        // Android 5–7 没有通知渠道，只检查应用级通知开关。
+        val inboxChannel = manager.getNotificationChannelCompat(AirBridgeApp.CHANNEL_INBOX)
+        val activityManager = context.getSystemService<ActivityManager>()
         val backgroundRestricted = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P &&
             activityManager?.isBackgroundRestricted == true
-        val connectivity = context.getSystemService(ConnectivityManager::class.java)
-        val dataRestricted = connectivity?.restrictBackgroundStatus ==
+        val connectivity = context.getSystemService<ConnectivityManager>()
+        val dataRestricted = Build.VERSION.SDK_INT >= Build.VERSION_CODES.N &&
+            connectivity?.restrictBackgroundStatus ==
             ConnectivityManager.RESTRICT_BACKGROUND_STATUS_ENABLED
-        val powerSaveMode = context.getSystemService(PowerManager::class.java)?.isPowerSaveMode == true
+        val powerSaveMode = context.getSystemService<PowerManager>()?.isPowerSaveMode == true
         return Snapshot(
             sms = granted(context, Manifest.permission.RECEIVE_SMS),
             phone = granted(context, Manifest.permission.READ_PHONE_STATE),
             callLog = granted(context, Manifest.permission.READ_CALL_LOG),
-            callPhone = granted(context, Manifest.permission.CALL_PHONE),
+            callPhone = Build.VERSION.SDK_INT < Build.VERSION_CODES.O || granted(context, Manifest.permission.CALL_PHONE),
             postNotifications = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
                 granted(context, Manifest.permission.POST_NOTIFICATIONS),
-            notificationsEnabled = NotificationManagerCompat.from(context).areNotificationsEnabled(),
+            notificationsEnabled = manager.areNotificationsEnabled(),
             inboxChannelEnabled = inboxChannel == null ||
-                inboxChannel.importance != NotificationManager.IMPORTANCE_NONE,
+                inboxChannel.importance != NotificationManagerCompat.IMPORTANCE_NONE,
             inboxChannelHigh = inboxChannel == null ||
-                inboxChannel.importance >= NotificationManager.IMPORTANCE_HIGH,
+                inboxChannel.importance >= NotificationManagerCompat.IMPORTANCE_HIGH,
             notificationsAlerting = inboxChannel == null ||
                 inboxChannel.sound != null || inboxChannel.shouldVibrate(),
             backgroundRestricted = backgroundRestricted,
@@ -85,14 +96,17 @@ object Perms {
     }
 
     fun openNotificationListenerSettings(context: Context): Boolean =
-        open(context, Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+        // 5.0 已有此设置页，ACTION_NOTIFICATION_LISTENER_SETTINGS 常量从 5.1 才公开。
+        open(context, Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")) ||
+            open(context, Intent(Settings.ACTION_SECURITY_SETTINGS))
 
     fun openBatteryOptimizationSettings(context: Context): Boolean =
-        open(context, Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.M &&
+            open(context, Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
 
     /** 直接弹系统的"允许忽略电池优化"对话框；ROM 不支持时退回电池优化列表页。 */
     fun requestIgnoreBatteryOptimizations(context: Context): Boolean {
-        if (ignoringBatteryOptimizations(context)) return true
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M || ignoringBatteryOptimizations(context)) return true
         val direct = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
             .setData(Uri.parse("package:${context.packageName}"))
         if (open(context, direct)) return true
@@ -106,8 +120,14 @@ object Perms {
 
     /** 打开本应用的通知设置页，方便开启横幅 / 锁屏通知或恢复被关闭的接收消息类别。 */
     fun openAppNotificationSettings(context: Context): Boolean {
-        val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-            .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+        val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+        } else {
+            Intent("android.settings.APP_NOTIFICATION_SETTINGS")
+                .putExtra("app_package", context.packageName)
+                .putExtra("app_uid", context.applicationInfo.uid)
+        }
         if (open(context, intent)) return true
         return openAppDetails(context)
     }
@@ -154,8 +174,9 @@ object Perms {
         ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
 
     private fun ignoringBatteryOptimizations(context: Context): Boolean =
-        context.getSystemService(PowerManager::class.java)
-            ?.isIgnoringBatteryOptimizations(context.packageName) == true
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.M ||
+            context.getSystemService<PowerManager>()
+                ?.isIgnoringBatteryOptimizations(context.packageName) == true
 
     private fun open(context: Context, intent: Intent): Boolean = runCatching {
         context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))

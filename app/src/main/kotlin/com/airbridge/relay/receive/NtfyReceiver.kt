@@ -3,6 +3,10 @@ package com.airbridge.relay.receive
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
+import android.os.Build
+import androidx.core.content.getSystemService
 import com.airbridge.relay.core.AppGraph
 import com.airbridge.relay.core.EventType
 import com.airbridge.relay.core.VerificationCode
@@ -176,7 +180,7 @@ object NtfyReceiver {
         networkCallback?.let { callback ->
             appContext?.let { context ->
                 runCatching {
-                    context.getSystemService(ConnectivityManager::class.java)
+                    context.getSystemService<ConnectivityManager>()
                         ?.unregisterNetworkCallback(callback)
                 }
             }
@@ -187,7 +191,7 @@ object NtfyReceiver {
     /** 从飞行模式 / 断网恢复时立刻重连，不等退避。 */
     private fun watchNetworkLocked(context: Context) {
         if (networkCallback != null) return
-        val manager = context.getSystemService(ConnectivityManager::class.java) ?: return
+        val manager = context.getSystemService<ConnectivityManager>() ?: return
         val callback = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
                 synchronized(this@NtfyReceiver) {
@@ -202,8 +206,16 @@ object NtfyReceiver {
                 }
             }
         }
-        runCatching { manager.registerDefaultNetworkCallback(callback) }
-        networkCallback = callback
+        runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                manager.registerDefaultNetworkCallback(callback)
+            } else {
+                val request = NetworkRequest.Builder()
+                    .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                    .build()
+                manager.registerNetworkCallback(request, callback)
+            }
+        }.onSuccess { networkCallback = callback }
     }
 
     private fun listener(context: Context, key: String, generation: Long) = object : WebSocketListener() {

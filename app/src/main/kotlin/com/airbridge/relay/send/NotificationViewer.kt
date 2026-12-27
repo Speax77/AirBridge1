@@ -1,11 +1,11 @@
 package com.airbridge.relay.send
 
+import android.util.Base64
 import com.airbridge.relay.core.RelayEvent
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.io.ByteArrayOutputStream
 import java.text.SimpleDateFormat
-import java.util.Base64
 import java.util.Date
 import java.util.Locale
 import java.util.zip.Deflater
@@ -46,7 +46,7 @@ object NotificationViewer {
             put("i", time)
         }.toString()
         val compressed = runCatching { deflateRaw(json.toByteArray(Charsets.UTF_8)) }.getOrNull() ?: return null
-        val encoded = Base64.getUrlEncoder().withoutPadding().encodeToString(compressed)
+        val encoded = Base64.encodeToString(compressed, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
         return "$BASE_URL#z=$encoded"
     }
 

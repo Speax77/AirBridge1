@@ -56,6 +56,7 @@ object TransferStorage {
         }
     }
 
+    @androidx.annotation.RequiresApi(Build.VERSION_CODES.Q)
     private fun openMediaStoreSink(context: Context, name: String, mime: String): Sink {
         val resolver = context.contentResolver
         val values = ContentValues().apply {

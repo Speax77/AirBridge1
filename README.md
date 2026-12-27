@@ -5,9 +5,9 @@
 把安卓备用机上的**短信 / 验证码 / App 通知 / 未接来电**，转发到你的 iPhone、另一台安卓，或者电脑端（macOS / Windows）；同一 Wi-Fi 下还能扫码双向传文件。
 
 ![license](https://img.shields.io/badge/license-PolyForm%20Noncommercial%201.0.0-blue)
-![platform](https://img.shields.io/badge/Android-8.0%2B-3DDC84)
+![platform](https://img.shields.io/badge/Android-5.0%2B-3DDC84)
 ![desktop](https://img.shields.io/badge/Desktop-macOS%20%7C%20Windows-3565CC)
-![version](https://img.shields.io/badge/version-0.15.19-lightgrey)
+![version](https://img.shields.io/badge/version-0.15.20-lightgrey)
 
 <p align="center">
   <img src="docs/images/app-status-01519.jpg" width="30%" alt="AirBridge 0.15.19 粒子界面状态页">
@@ -25,7 +25,13 @@
   <img src="docs/images/desktop-transfer.png" width="49%" alt="AirBridge Desktop 局域网传输">
 </p>
 
-## 0.15.19 新版变化
+## 0.15.20 新版变化
+
+- **旧手机支持**扩展到 Android 5.0 及以上，修复 Android 7 无法安装的问题。Android 5.0 至 7.1 需要在拨号界面确认呼叫转移操作，暂不支持定时开关。
+- **免打扰**新增法定工作日、休息日、周一至周五、周末和自选星期。原有规则仍每天生效。跨午夜的时段按开始当天判断。
+- 法定工作日和休息日使用中国大陆 2025 至 2027 年放假及调休安排，其他年份按周一至周五为工作日。
+
+## 近期界面与功能更新
 
 - **全新粒子界面**：状态、连接、暂停与断开不再只是图标，而是由同一组持续呼吸的粒子形态变化呈现；切换页面时粒子留在原位变形，列表内容从粒子中心自然滚过。
 - **默认深色**：安装后首次打开就是深色模式；可在「设置 → 外观」切换深色 / 浅色 / 跟随系统。
@@ -57,7 +63,7 @@
 - **Bark 加密推送（0.15.17+）**：Bark 通道支持 AES-256-GCM 密钥（16 / 24 / 32 个字符的密钥对应 AES-128/192/256，推荐 32 位），开启后只发密文；「保存到 Bark 历史记录」可关闭（isArchive=0），「自动过期时间」可让通知在指定时间后自动消失（ttl）。
 - **安卓 → 安卓**：接收端装同一个 APK，首次打开选择「接收端」，填同一个 ntfy 服务器和主题就能收消息，
   不用再单独装 ntfy 客户端；引导里会提醒发送端安卓也启用 ntfy，接收端跳过短信和电话权限。
-- **运营商呼叫转移**：开通 / 查询 / 关闭，支持无条件与无应答，可定时自动开关。
+- **运营商呼叫转移**：开通 / 查询 / 关闭，支持无条件与无应答，Android 8.0 及以上可定时自动开关。
   「关闭」会依次取消四项转移（无条件 / 无应答 / 遇忙 / 不可及）。
 - **暂停转发**：一键停掉所有外发，采集和队列保留，恢复后补发。
 - **一键关闭监听**：状态页点「关闭监听」直接停掉前台服务，常驻通知消失、不再读取短信 / 通知 / 来电；
@@ -110,11 +116,11 @@
 
 - **官网**：<https://airbridge.traesite.cn>（中英文页面，APK 与电脑端下载都在这里）
 - **GitHub Releases**：<https://github.com/mixsad/AirBridge/releases>
-- Android 安装包：当前 **0.15.19**，约 21 MB，需要 **Android 8.0 及以上**；发送端、接收端、局域网传文件都用同一个 APK。
+- Android 安装包：当前 **0.15.20**，约 22 MB，需要 **Android 5.0 及以上**；发送端、接收端、局域网传文件都用同一个 APK。
 - 电脑端：`mac-arm64`（Apple 芯片）、`mac-x64`（Intel Mac）、`win-x64`（Windows 64 位）。
 
 > **从旧版本升级？之前的域名已经停用。**
-> 0.15.14 及更早版本无法在 App 内更新：请用手机浏览器打开 **https://airbridge.traesite.cn** 下载 0.15.19 覆盖安装一次（数据不会丢失）。
+> 0.15.14 及更早版本无法在 App 内更新：请用手机浏览器打开 **https://airbridge.traesite.cn** 下载 0.15.20 覆盖安装一次（数据不会丢失）。
 > 0.15.15 及以后版本可以直接在「设置 → 版本 → 检查更新」里下载并安装。
 
 0.15.15+ 的应用内更新流程：读取 GitHub 最新 Release → 点「下载并安装」→ 从官网直接下载 APK → 校验签名 → 拉起系统安装器（首次需要允许「安装未知应用」）。

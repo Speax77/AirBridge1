@@ -12,10 +12,10 @@ android {
 
     defaultConfig {
         applicationId = "com.airbridge.relay"
-        minSdk = 26
+        minSdk = 21
         targetSdk = 35
-        versionCode = 65
-        versionName = "0.15.19"
+        versionCode = 66
+        versionName = "0.15.20"
 
         // 反馈服务的国内中转地址（Trae FunctionWeb，只转发到 Bark，不含密钥）。
         // 之前靠命令行 -Pairbridge.feedbackEndpoint 注入，忘传就会变成「反馈服务还没配置」，
@@ -48,6 +48,7 @@ android {
     }
 
     compileOptions {
+        isCoreLibraryDesugaringEnabled = true
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
@@ -78,6 +79,9 @@ ksp {
 }
 
 dependencies {
+    coreLibraryDesugaring(libs.desugar.jdk.libs)
+    testImplementation(libs.junit)
+
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.lifecycle.runtime.compose)

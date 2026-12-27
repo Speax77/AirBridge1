@@ -3,6 +3,7 @@ package com.airbridge.relay.util
 import android.app.ActivityManager
 import android.content.Context
 import android.os.Process
+import androidx.core.content.getSystemService
 import androidx.work.WorkManager
 import com.airbridge.relay.service.RelayService
 
@@ -20,7 +21,7 @@ object AppReset {
         // 先停掉常驻服务和定时任务，避免清理过程中还往数据库或网络写入
         runCatching { RelayService.stop(app) }
         runCatching { WorkManager.getInstance(app).cancelAllWork() }
-        val activityManager = app.getSystemService(ActivityManager::class.java) ?: return false
+        val activityManager = app.getSystemService<ActivityManager>() ?: return false
         val cleared = runCatching { activityManager.clearApplicationUserData() }.getOrDefault(false)
         if (cleared) {
             // 部分 ROM 清除后不会立刻杀掉进程，这里主动退出，保证下次打开是全新引导

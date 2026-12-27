@@ -4,6 +4,7 @@ import android.content.Context
 import android.provider.CallLog
 import android.telephony.PhoneStateListener
 import android.telephony.TelephonyManager
+import androidx.core.content.getSystemService
 import com.airbridge.relay.core.AppGraph
 import com.airbridge.relay.core.EventType
 import com.airbridge.relay.core.Relay
@@ -36,7 +37,7 @@ object CallCollector {
 
     fun start(context: Context) {
         if (listener != null) return
-        val telephony = context.getSystemService(TelephonyManager::class.java) ?: return
+        val telephony = context.getSystemService<TelephonyManager>() ?: return
         synchronized(this) { resetState() }
         val stateListener = object : PhoneStateListener() {
             override fun onCallStateChanged(state: Int, phoneNumber: String?) {
@@ -48,7 +49,7 @@ object CallCollector {
     }
 
     fun stop(context: Context) {
-        val telephony = context.getSystemService(TelephonyManager::class.java) ?: return
+        val telephony = context.getSystemService<TelephonyManager>() ?: return
         listener?.let { runCatching { telephony.listen(it, PhoneStateListener.LISTEN_NONE) } }
         listener = null
         synchronized(this) { resetState() }

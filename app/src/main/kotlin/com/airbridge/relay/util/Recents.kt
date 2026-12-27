@@ -2,6 +2,7 @@ package com.airbridge.relay.util
 
 import android.app.ActivityManager
 import android.content.Context
+import androidx.core.content.getSystemService
 
 /**
  * 最近任务列表里的 AirBridge 卡片显隐。
@@ -12,7 +13,7 @@ import android.content.Context
 object Recents {
     fun apply(context: Context, hide: Boolean) {
         runCatching {
-            val manager = context.getSystemService(ActivityManager::class.java) ?: return
+            val manager = context.getSystemService<ActivityManager>() ?: return
             manager.appTasks.firstOrNull()?.setExcludeFromRecents(hide)
         }
     }

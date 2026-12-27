@@ -9,10 +9,12 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ServiceInfo
+import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
+import androidx.core.content.getSystemService
 import com.airbridge.relay.AirBridgeApp
 import com.airbridge.relay.MainActivity
 import com.airbridge.relay.R
@@ -69,14 +71,14 @@ class RelayService : Service() {
         scope.launch {
             AppDatabase.get(this@RelayService).messageDao().pendingCount().collect { count ->
                 pendingCount = count
-                getSystemService(NotificationManager::class.java)
+                getSystemService<NotificationManager>()
                     ?.notify(NOTIFICATION_ID, buildNotification())
             }
         }
         scope.launch {
             // 接收端联机状态变化时刷新常驻通知上的文案
             NtfyReceiver.state.collect {
-                getSystemService(NotificationManager::class.java)
+                getSystemService<NotificationManager>()
                     ?.notify(NOTIFICATION_ID, buildNotification())
             }
         }
@@ -138,7 +140,7 @@ class RelayService : Service() {
             this,
             NOTIFICATION_ID,
             buildNotification(),
-            ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0
         )
     }
 
@@ -172,6 +174,7 @@ class RelayService : Service() {
             .setOngoing(true)
             .setShowWhen(false)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .setSilent(true)
             .setContentIntent(open)

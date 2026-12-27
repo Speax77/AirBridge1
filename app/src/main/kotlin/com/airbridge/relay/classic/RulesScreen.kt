@@ -308,7 +308,8 @@ fun RulesScreen(revision: Long) {
                         onCheckedChange = { on -> update { it.copy(quietHoursEnabled = on) } }
                     )
                 }
-                Spacer(Modifier.height(14.dp))
+                com.airbridge.relay.ui.QuietRepeatPicker(rules, ::update)
+                Spacer(Modifier.height(6.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     GlassButton(
                         text = "开始 ${formatMinute(rules.quietStartMinute)}",

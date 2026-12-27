@@ -25,6 +25,9 @@ enum class ThemeMode {
 }
 
 @Serializable
+enum class QuietRepeat { DAILY, WORKDAYS, REST_DAYS, WEEKDAYS, WEEKENDS, CUSTOM }
+
+@Serializable
 data class Rules(
     /** 总开关：关掉后什么都不转发，但采集和队列保留。 */
     val paused: Boolean = false,
@@ -40,7 +43,10 @@ data class Rules(
     val quietStartMinute: Int = 23 * 60,
     val quietEndMinute: Int = 7 * 60,
     val onlyUrgentInQuietHours: Boolean = true,
-    val dedupeSeconds: Int = 30
+    val dedupeSeconds: Int = 30,
+    // 旧配置没有重复字段，沿用原先每天生效的行为。自选星期按 ISO 编号，周一为 1。
+    val quietRepeat: QuietRepeat = QuietRepeat.DAILY,
+    val quietWeekdays: Set<Int> = setOf(1, 2, 3, 4, 5)
 ) {
     companion object {
         const val MODE_BLACKLIST = "BLACKLIST"
