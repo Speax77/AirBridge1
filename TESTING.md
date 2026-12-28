@@ -15,6 +15,7 @@
 | Android CI #1 | GitHub Actions SDK 步骤 | 执行机缺少 sdkmanager，尚未进入编译 |
 | Android CI #2 | 引入 Android SDK setup action | 默认安装已废弃 tools 包失败，尚未进入编译 |
 | Android CI #3（commit 3a7b074） | GitHub Actions 全量 Kotlin/KSP、资源、testDebugUnitTest、assembleDebug | 构建成功；28 项测试，0 失败，0 忽略；调试 APK 21,975,868 字节（20.96 MiB） |
+| Android CI #4（commit 8161d16） | 品牌清理及下载目录修改后的再次全量构建 | 构建成功；28 项测试，0 失败，0 忽略；最终调试 APK 21,975,835 字节（20.96 MiB） |
 
 ### 首次成功的 Android 构建
 
@@ -22,7 +23,31 @@
 - [调试 APK 和 HTML 测试报告（ZIP）](https://github.com/Speax77/AirBridge1/actions/runs/52268536685/artifacts/18040025731)
 - APK SHA-256: `6d01e2e72036fd94aae40af6db0f6cf1bc2f050b00833f3b6848f894aa2a9069`
 - aapt2 核对应用名 Q、包名 com.speax77.q、版本 0.1.0-dev、targetSdk 35；apksigner 验证通过（v1/v2 调试签名）。尚未在真机安装或运行。
-- CI #3 后的品牌清理、下载目录与旧反馈后端删除需再构建。CI 的临时调试签名不保证不同构建之间覆盖安装；不要将调试 APK 用于长期生产数据。
+- CI 的临时调试签名不保证不同构建之间覆盖安装；不要将调试 APK 用于长期生产数据。
+
+### 最新验证构建
+
+- [GitHub Actions #4](https://github.com/Speax77/AirBridge1/actions/runs/52269417626)
+- [最终调试 APK 和 HTML 测试报告（ZIP）](https://github.com/Speax77/AirBridge1/actions/runs/52269417626/artifacts/18040660209)
+- APK SHA-256: `91f73911ab2465304010b8ec9baac87ef1e1539d39302942362ecb84990416d3`
+- 源码 commit: `8161d1620c941fc0443b4beb54b288edcbfa1559`。最终报告提交仅更新 Markdown，不修改已验证的构建源码。ZIP SHA-256 已核对；28 项测试全部通过；包名、版本、Q 应用标签和 v1/v2 调试签名再次核验成功。
+
+## 性能预算与已知边界
+
+以下除 APK 大小和已经执行的软件模拟外，均为代码结构/资源预算，不是手机实测。
+
+| 项目 | 实现/预算 |
+| --- | --- |
+| 流体模拟格 | 128² 或 160²，持续高负载降至 128² 或 96² |
+| 流场纹理显存 | 4 张 RGBA16F 双缓冲，96²/128²/160² 分别约 0.28/0.50/0.78 MiB；不含 EGL、着色器、驱动、输出缓冲 |
+| 静置/暂停/错误 | 渲染目标分别至 30/24/40Hz；触控、消息涟漪、回弹时模拟 60Hz，显示按设备刷新率最高目标 120Hz |
+| 输出缓冲 | 最长边限制为 768 像素，避免按整屏尺寸做流体求解 |
+| 本地背景 | 最长边限制 1440 像素，最大 1440² ARGB_8888 位图理论约 7.91 MiB，GPU 上传、Compose 模糊和驱动另计 |
+| 退后台/离开首页 | 停止渲染帧回调，工作线程释放 EGL/纹理；恢复时先显示静态图，再开始独立 GPU 渲染 |
+| 非兼容设备 | 无可用 OpenGL ES 浮点纹理目标等情况使用静态球，不阻断服务 |
+| 后台网络 | 空队列取消额外分钟级轮询，网络可用触发重试；前台服务、必要的接收 WebSocket 和任务调度仍有系统开销 |
+
+实际 PSS、CPU、掉帧率、耗电及延迟仍需要 ColorOS 真机数据；不能据此推算整机占用或声称零卡顿。详见 PLAN.md 验收阈值。
 
 ## 真机验收（均未执行）
 
