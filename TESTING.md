@@ -14,7 +14,15 @@
 | Desktop | Node 离线 smoke（VM 模拟 Electron）：Q 身份、兼容旧配对 QR、AES-GCM 正确解码/无效数据拒绝、LAN 深链、IPC 与 renderer 对应关系 | 通过；Windows/macOS 安装和实际网络待测 |
 | Android CI #1 | GitHub Actions SDK 步骤 | 执行机缺少 sdkmanager，尚未进入编译 |
 | Android CI #2 | 引入 Android SDK setup action | 默认安装已废弃 tools 包失败，尚未进入编译 |
-| Android 全量 | 修正 SDK 安装，运行 testDebugUnitTest 与 assembleDebug | 待结果 |
+| Android CI #3（commit 3a7b074） | GitHub Actions 全量 Kotlin/KSP、资源、testDebugUnitTest、assembleDebug | 构建成功；28 项测试，0 失败，0 忽略；调试 APK 21,975,868 字节（20.96 MiB） |
+
+### 首次成功的 Android 构建
+
+- [GitHub Actions #3](https://github.com/Speax77/AirBridge1/actions/runs/52268536685)
+- [调试 APK 和 HTML 测试报告（ZIP）](https://github.com/Speax77/AirBridge1/actions/runs/52268536685/artifacts/18040025731)
+- APK SHA-256: `6d01e2e72036fd94aae40af6db0f6cf1bc2f050b00833f3b6848f894aa2a9069`
+- aapt2 核对应用名 Q、包名 com.speax77.q、版本 0.1.0-dev、targetSdk 35；apksigner 验证通过（v1/v2 调试签名）。尚未在真机安装或运行。
+- CI #3 后的品牌清理、下载目录与旧反馈后端删除需再构建。CI 的临时调试签名不保证不同构建之间覆盖安装；不要将调试 APK 用于长期生产数据。
 
 ## 真机验收（均未执行）
 
