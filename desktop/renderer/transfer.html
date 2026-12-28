@@ -8,7 +8,7 @@
 <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
 <meta name="robots" content="noindex,nofollow">
 <meta name="referrer" content="no-referrer">
-<title>局域网传输 · AirBridge</title>
+<title>局域网传输 · Q</title>
 <style>
   :root{
     --bg:#f5f5f7;
@@ -231,14 +231,14 @@
           <path d="M12 2.6 20.1 7.3v9.4L12 21.4 3.9 16.7V7.3L12 2.6Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
           <circle cx="12" cy="12" r="3.1" stroke="currentColor" stroke-width="1.6"/>
         </svg>
-        AirBridge
+        Q
       </span>
       <span class="badge"><span class="dot"></span>局域网直连</span>
     </div>
   </header>
 
   <main class="wrap">
-    <a id="openAppBanner" class="app-banner hidden" href="#">在 AirBridge 中打开</a>
+    <a id="openAppBanner" class="app-banner hidden" href="#">在 Q 中打开</a>
     <!-- 配对闸门 -->
     <section id="gate" class="hidden">
       <div class="card gate-card">
@@ -249,7 +249,7 @@
           </svg>
         </div>
         <h2>输入电脑上显示的配对码</h2>
-        <p>在开启传输的电脑 AirBridge「传输」页可以看到 6 位数字。</p>
+        <p>在开启传输的电脑 Q「传输」页可以看到 6 位数字。</p>
         <input id="pairInput" class="code-input" type="text" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="••••••">
         <button id="pairBtn" class="btn btn-primary" type="button">连接</button>
         <p id="pairError" class="error-text"></p>
@@ -303,7 +303,7 @@
         </div>
       </div>
 
-      <p class="footer">文件只通过当前局域网直传，不会上传到云端<br>在电脑上关闭「传输」或退出 AirBridge 后连接即失效 · AirBridge</p>
+      <p class="footer">文件只通过当前局域网直传，不会上传到云端<br>在电脑上关闭「传输」或退出 Q 后连接即失效 · Q</p>
     </section>
   </main>
 
@@ -474,7 +474,7 @@
     var holder = $('fileList');
     holder.innerHTML = '';
     if (!list.length) {
-      holder.appendChild(emptyView('电脑还没有共享文件。在电脑 AirBridge「传输」页选择文件后，这里就会出现。'));
+      holder.appendChild(emptyView('电脑还没有共享文件。在电脑 Q「传输」页选择文件后，这里就会出现。'));
       return;
     }
     list.forEach(function (file) {

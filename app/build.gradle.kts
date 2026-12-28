@@ -11,18 +11,13 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.airbridge.relay"
+        applicationId = "com.speax77.q"
         minSdk = 21
         targetSdk = 35
-        versionCode = 68
-        versionName = "0.15.22"
+        versionCode = 1
+        versionName = "0.1.0-dev"
 
-        // 反馈服务的国内中转地址（Trae FunctionWeb，只转发到 Bark，不含密钥）。
-        // 之前靠命令行 -Pairbridge.feedbackEndpoint 注入，忘传就会变成「反馈服务还没配置」，
-        // 所以这里给默认值；需要指向别的环境时仍可用 -Pairbridge.feedbackEndpoint 覆盖。
-        val feedbackEndpoint = providers.gradleProperty("airbridge.feedbackEndpoint").orNull
-            ?: "https://37poofp0r0dlggzm3v4.traesite.cn/feedback"
-        buildConfigField("String", "FEEDBACK_ENDPOINT", "\"$feedbackEndpoint\"")
+
     }
 
     // 签名信息通过 ~/.gradle/gradle.properties 或 -P 注入，不入库

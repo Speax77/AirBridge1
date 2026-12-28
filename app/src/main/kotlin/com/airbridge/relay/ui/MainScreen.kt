@@ -12,6 +12,10 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -44,8 +48,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.airbridge.relay.core.AppGraph
 import com.airbridge.relay.transfer.TransferLink
-import com.airbridge.relay.update.ReleaseInfo
-import com.airbridge.relay.update.UpdatePromptManager
 
 enum class Tab(val label: String, val icon: ImageVector) {
     HOME("状态", Icons.Outlined.GraphicEq),
@@ -64,7 +66,6 @@ private fun tabEntries(receiverMode: Boolean): List<TabEntry> =
 
 @Composable
 fun MainScreen(
-    onMinimalModeChange: (Boolean) -> Unit,
     focusReceivedId: Long? = null,
     onFocusConsumed: () -> Unit = {},
     transferLink: TransferLink? = null,
@@ -83,18 +84,6 @@ fun MainScreen(
     val tabs = remember(receiverMode) { tabEntries(receiverMode) }
     val order = remember(tabs) { tabs.map { it.tab } }
     val pager = rememberTabPager(order, if (transferLink != null) Tab.TRANSFER else Tab.HOME)
-    var pendingRelease by remember { mutableStateOf<ReleaseInfo?>(null) }
-
-    val resumeTick = rememberResumeTick()
-    LaunchedEffect(onboardingDone, resumeTick, subpage) {
-        if (onboardingDone && subpage.isEmpty()) {
-            while (true) {
-                UpdatePromptManager.onForeground(context)
-                kotlinx.coroutines.delay(60 * 60 * 1000L)
-            }
-        }
-    }
-    val updatePrompt by UpdatePromptManager.prompt.collectAsStateWithLifecycle()
     LaunchedEffect(onboardingDone, receiverMode) {
         if (!onboardingDone) {
             subpage = ""
@@ -115,11 +104,9 @@ fun MainScreen(
     }
     fun goBack() {
         subpage = ""
-        pendingRelease = null
     }
     BackHandler(enabled = onboardingDone && subpage.isNotEmpty(), onBack = ::goBack)
 
-    val form = signalForm(guide, subpage, pager.selected, receiverMode, revision)
     // 首次走完引导进入主界面时，在右侧边缘播放一次横滑光效提示，只播一次
     var swipeHint by remember { mutableStateOf(false) }
     LaunchedEffect(onboardingDone, subpage) {
@@ -128,15 +115,15 @@ fun MainScreen(
             swipeHint = true
         }
     }
+    QWallpaperHost {
     GlassScaffold { inset ->
         SignalStage(
-            form = form,
             pager = pager.takeIf { onboardingDone && subpage.isEmpty() },
             modifier = Modifier.padding(inset).consumeWindowInsets(inset),
             header = {
                 when {
                     guide != null -> GuideHeader(guide)
-                    subpage.isNotEmpty() -> SubpageHeader(if (subpage == "forward") "呼叫转移" else "设置", ::goBack)
+                    subpage.isNotEmpty() -> SubpageHeader(when (subpage) { "forward" -> "呼叫转移"; "wallpaper" -> "背景"; else -> "设置" }, ::goBack)
                     else -> AppHeader(if (receiverMode) "接收端" else "发送端") { subpage = "settings" }
                 }
             },
@@ -161,7 +148,8 @@ fun MainScreen(
                         label = "subpage"
                     ) { page ->
                         when (page) {
-                            "settings" -> SettingsScreen(revision, onMinimalModeChange, initialRelease = pendingRelease)
+                            "settings" -> SettingsScreen(revision, onOpenWallpaper = { subpage = "wallpaper" })
+                            "wallpaper" -> QWallpaperScreen()
                             "forward" -> CallForwardScreen(revision)
                             else -> TabPages(pager, pages) { current ->
                                 when (current) {
@@ -173,7 +161,7 @@ fun MainScreen(
                                             onFocusConsumed = onFocusConsumed
                                         )
                                     } else {
-                                        HomeScreen(revision, onNavigate = pager::select,
+                                        HomeScreen(revision, active = pager.settled == Tab.HOME && subpage.isEmpty(), onNavigate = pager::select,
                                             onOpenCallForward = { subpage = "forward" })
                                     }
                                     Tab.TRANSFER -> TransferScreen(
@@ -196,14 +184,7 @@ fun MainScreen(
                 }
             }
         }
-        if (onboardingDone) UpdatePromptHost(
-            prompt = updatePrompt,
-            onOpenUpdate = { release ->
-                UpdatePromptManager.dismiss()
-                pendingRelease = release
-                subpage = "settings"
-            }
-        )
+    }
     }
 }
 
@@ -212,31 +193,36 @@ fun MainScreen(
 private fun TabBar(pager: TabPager<Tab>, entries: List<TabEntry>) {
     val selected = pager.selected
     val direction = if (LocalLayoutDirection.current == LayoutDirection.Ltr) 1f else -1f
-    Box(Modifier.fillMaxWidth().tabSwipe(pager).background(if (isAppDark()) Color(0xFF0E111A) else Color.White)
-        .navigationBarsPadding().padding(horizontal = 8.dp)) {
-        Box(
-            Modifier.fillMaxWidth(1f / entries.size).graphicsLayer {
-                translationX = size.width * pager.position * direction
-            },
-            contentAlignment = Alignment.TopCenter
-        ) {
-            Box(Modifier.size(22.dp, 3.dp).background(accentColor(), CircleShape))
-        }
-        Row(Modifier.fillMaxWidth().heightIn(min = 70.dp)) {
+    val dark = isAppDark()
+    val shape = RoundedCornerShape(30.dp)
+    val glassTint = if (dark) Color(0xA6313E55) else Color(0xC2FFFFFF)
+    val edge = if (dark) Color(0x407FABC4) else Color(0xD9FFFFFF)
+    val lens = if (dark) Color(0x705E9FDB) else Color(0xB3D6E7FB)
+    val moving = pager.state.isScrollInProgress
+    val stretch by animateFloatAsState(if (moving) 1.12f else 1f, spring(.72f, 420f), label = "lens")
+    Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 14.dp, end = 14.dp, bottom = 7.dp, top = 5.dp)
+        .clip(shape).tabSwipe(pager).background(glassTint).border(1.dp, edge, shape)) {
+        QNavBackdrop(Modifier.matchParentSize())
+        Box(Modifier.matchParentSize().background(Brush.verticalGradient(
+            listOf(Color.White.copy(alpha = if (dark) .08f else .44f), Color.Transparent, glassTint.copy(alpha = .18f))
+        )))
+        Box(Modifier.fillMaxWidth(1f / entries.size).height(56.dp).graphicsLayer {
+            translationX = size.width * pager.position * direction
+        }.padding(horizontal = 4.dp, vertical = 4.dp).graphicsLayer {
+            scaleX = stretch
+        }.clip(CircleShape).background(Brush.verticalGradient(listOf(lens, lens.copy(alpha = .32f))))
+            .border(1.dp, edge, CircleShape))
+        Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
             entries.forEach { entry ->
                 val active = entry.tab == selected
-                val tone by animateColorAsState(if (active) accentColor() else mutedTextColor(), tween(190), label = "tint")
-                val scale = animateFloatAsState(if (active) 1.08f else 1f, spring(.76f, 580f), label = "lift")
+                val tone by animateColorAsState(if (active) accentColor() else mutedTextColor(), tween(160), label = "tint")
                 Column(
                     Modifier.weight(1f).semantics { this.selected = active; role = Role.Tab }
-                        .pressFade { pager.select(entry.tab) }.padding(top = 13.dp, bottom = 10.dp),
+                        .pressFade { pager.select(entry.tab) }.padding(vertical = 5.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Icon(entry.icon, null, tint = tone, modifier = Modifier.size(23.dp).graphicsLayer {
-                        scaleX = scale.value
-                        scaleY = scale.value
-                    })
-                    Spacer(Modifier.height(5.dp))
+                    Icon(entry.icon, null, tint = tone, modifier = Modifier.size(21.dp))
+                    Spacer(Modifier.height(2.dp))
                     Text(entry.label, style = MaterialTheme.typography.labelSmall, color = tone,
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                 }

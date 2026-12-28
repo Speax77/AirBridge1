@@ -4,7 +4,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
-import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -64,32 +63,6 @@ object Http {
             .url(url)
             .put(bytes.toRequestBody(mediaType.toMediaTypeOrNull() ?: "application/octet-stream".toMediaType()))
             .apply { headers.forEach { (key, value) -> header(key, value) } }
-            .build()
-    }
-
-    /** multipart/form-data 上传（Telegram sendPhoto / sendAnimation）。 */
-    suspend fun postMultipart(
-        url: String,
-        fields: Map<String, String>,
-        fileField: String,
-        fileName: String,
-        mime: String,
-        bytes: ByteArray
-    ): Result = execute {
-        val multipart = MultipartBody.Builder()
-            .setType(MultipartBody.FORM)
-            .apply {
-                fields.forEach { (key, value) -> addFormDataPart(key, value) }
-                addFormDataPart(
-                    fileField,
-                    fileName,
-                    bytes.toRequestBody(mime.toMediaTypeOrNull() ?: "application/octet-stream".toMediaType())
-                )
-            }
-            .build()
-        Request.Builder()
-            .url(url)
-            .post(multipart)
             .build()
     }
 

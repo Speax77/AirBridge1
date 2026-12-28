@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Request
 import okhttp3.Response
 import okhttp3.WebSocket
@@ -86,9 +87,11 @@ object NtfyReceiver {
     private var socket: WebSocket? = null
     private var socketKey: String? = null
     private var connectionGeneration = 0L
+    private var sessionGeneration = 0L
     private var reconnectJob: Job? = null
     private var attempt = 0
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
+    private var currentNetwork: Network? = null
     private var appContext: Context? = null
 
     /** 读取当前设置后连接或断开。设置保存、服务启动、模式切换时调用。 */
@@ -98,7 +101,7 @@ object NtfyReceiver {
         appContext = app
         val config = AppGraph.settings.receiver
         when {
-            !config.enabled -> {
+            !canReceive(config) -> {
                 disconnectLocked()
                 _state.value = State.Stopped
             }
@@ -110,9 +113,10 @@ object NtfyReceiver {
 
             else -> {
                 val key = keyOf(config)
-                val busy = _state.value is State.Connected || _state.value is State.Connecting
-                if (busy && socket != null && socketKey == key) return
+                if (socketKey == key && (socket != null || reconnectJob?.isActive == true ||
+                    (_state.value is State.Failed && networkCallback != null && !hasNetwork(app)))) return
                 disconnectLocked()
+                appContext = app
                 watchNetworkLocked(app)
                 attempt = 0
                 openLocked(app, config, key)
@@ -129,6 +133,12 @@ object NtfyReceiver {
 
     @Synchronized
     private fun openLocked(context: Context, config: ReceiverConfig, key: String) {
+        if (!canReceive(config) || key != keyOf(config)) return
+        socketKey = key
+        if (!hasNetwork(context) && networkCallback != null) {
+            _state.value = State.Failed("等待网络恢复")
+            return
+        }
         // 地址写错或 Token 带非法字符时构建请求会抛异常：
         // 这里可能跑在主线程（apply）和重建协程里，必须收敛成 Failed，不能让进程崩溃。
         val request = try {
@@ -143,7 +153,6 @@ object NtfyReceiver {
             _state.value = State.Failed("服务器地址或 Token 格式不正确，请检查连接设置")
             return
         }
-        socketKey = key
         _state.value = State.Connecting
         // 每次连接一个代次号：旧连接被替换后，迟到的回调不能影响新连接
         val generation = ++connectionGeneration
@@ -153,7 +162,9 @@ object NtfyReceiver {
     /** 指数退避重连：1s → 2s → 4s → 8s → 16s → 30s，连上后归零。 */
     @Synchronized
     private fun retryLocked(context: Context, key: String) {
+        if (!canReceive(AppGraph.settings.receiver) || keyOf(AppGraph.settings.receiver) != key) return
         socketKey = key
+        if (!hasNetwork(context) && networkCallback != null) return
         val wait = RETRY_MILLIS[attempt.coerceAtMost(RETRY_MILLIS.lastIndex)]
         attempt++
         reconnectJob?.cancel()
@@ -162,7 +173,7 @@ object NtfyReceiver {
             synchronized(this@NtfyReceiver) {
                 if (socketKey != key) return@synchronized
                 val config = AppGraph.settings.receiver
-                if (!config.enabled || config.topic.isBlank()) return@synchronized
+                if (!canReceive(config) || config.topic.isBlank() || keyOf(config) != key) return@synchronized
                 openLocked(context, config, key)
             }
         }
@@ -172,11 +183,12 @@ object NtfyReceiver {
     private fun disconnectLocked() {
         reconnectJob?.cancel()
         reconnectJob = null
+        // 先失效旧回调，再取消连接。
+        sessionGeneration++
+        connectionGeneration++
         runCatching { socket?.cancel() }
         socket = null
         socketKey = null
-        // 让旧连接上迟到的回调全部失效
-        connectionGeneration++
         networkCallback?.let { callback ->
             appContext?.let { context ->
                 runCatching {
@@ -186,23 +198,46 @@ object NtfyReceiver {
             }
         }
         networkCallback = null
+        currentNetwork = null
+        appContext = null
     }
 
     /** 从飞行模式 / 断网恢复时立刻重连，不等退避。 */
     private fun watchNetworkLocked(context: Context) {
         if (networkCallback != null) return
         val manager = context.getSystemService<ConnectivityManager>() ?: return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) currentNetwork = manager.activeNetwork
         val callback = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
                 synchronized(this@NtfyReceiver) {
+                    if (networkCallback !== this) return
                     val config = AppGraph.settings.receiver
-                    if (!config.enabled || config.topic.isBlank()) return
-                    if (_state.value is State.Connected) return
+                    if (!canReceive(config) || config.topic.isBlank()) return
+                    val changed = currentNetwork != null && currentNetwork != network
+                    currentNetwork = network
+                    if (!changed && socket != null) return
                     reconnectJob?.cancel()
+                    reconnectJob = null
+                    connectionGeneration++
                     runCatching { socket?.cancel() }
                     socket = null
                     attempt = 0
                     openLocked(context, config, keyOf(config))
+                }
+            }
+
+            override fun onLost(network: Network) {
+                synchronized(this@NtfyReceiver) {
+                    if (networkCallback !== this || network != currentNetwork) return
+                    currentNetwork = null
+                    reconnectJob?.cancel()
+                    reconnectJob = null
+                    connectionGeneration++
+                    runCatching { socket?.cancel() }
+                    socket = null
+                    _state.value = State.Failed("等待网络恢复")
+                    val config = AppGraph.settings.receiver
+                    if (canReceive(config) && config.topic.isNotBlank()) retryLocked(context, keyOf(config))
                 }
             }
         }
@@ -228,6 +263,10 @@ object NtfyReceiver {
             handleText(context, generation, text)
         }
 
+        override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+            webSocket.close(code, null)
+        }
+
         override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
             handleBroken(context, key, generation, reason.ifBlank { "连接已关闭" })
         }
@@ -239,22 +278,25 @@ object NtfyReceiver {
 
     @Synchronized
     private fun handleOpen(generation: Long) {
-        if (generation != connectionGeneration) return
+        if (!isCurrent(generation)) return
         attempt = 0
         _state.value = State.Connected(System.currentTimeMillis())
     }
 
     @Synchronized
     private fun handleBroken(context: Context, key: String, generation: Long, message: String) {
-        if (generation != connectionGeneration) return
+        if (!isCurrent(generation)) return
+        connectionGeneration++
         socket = null
         _state.value = State.Failed(message)
         retryLocked(context.applicationContext, key)
     }
 
     private fun handleText(context: Context, generation: Long, text: String) {
-        synchronized(this) {
-            if (generation != connectionGeneration) return
+        // 网络重连不丢弃此前已经接收到的消息；修改配置或关闭接收才使旧会话失效。
+        val (config, session) = synchronized(this) {
+            if (!isCurrent(generation)) return
+            AppGraph.settings.receiver to sessionGeneration
         }
         val message = runCatching { json.decodeFromString<NtfyMessage>(text) }.getOrNull() ?: return
         // open / keepalive 等控制帧直接忽略
@@ -271,15 +313,17 @@ object NtfyReceiver {
         val code = VerificationCode.extract("$title\n$rawBody")
 
         scope.launch {
+            if (!isCurrentSession(session, config)) return@launch
             val image = attachment?.let {
                 ImageStore.downloadInbox(
                     context = context,
                     url = it.url,
                     nameHint = it.name,
                     mimeHint = it.type,
-                    token = AppGraph.settings.receiver.token
+                    token = attachmentToken(config, it.url)
                 )
             }
+            if (!isCurrentSession(session, config)) return@launch
             val body = rawBody.ifEmpty { if (image != null) "[图片]" else "收到一条带附件的消息" }
             val dao = AppDatabase.get(context).receivedDao()
             val id = dao.insert(
@@ -300,6 +344,7 @@ object NtfyReceiver {
             val cutoff = System.currentTimeMillis() - RETENTION_MILLIS
             dao.purge(cutoff)
             ImageStore.purgeDir(context, ImageStore.inboxDir(context), cutoff)
+            if (!isCurrentSession(session, config)) return@launch
             _lastReceivedAt.value = receivedAt
             Notify.received(context, id, type, title, body, code, image?.path, image?.animated == true)
         }
@@ -321,7 +366,7 @@ object NtfyReceiver {
         EventType.SMS -> "短信"
         EventType.CALL -> "来电"
         EventType.MISSED_CALL -> "未接来电"
-        EventType.TEST -> "AirBridge 测试"
+        EventType.TEST -> "Q 测试"
         EventType.NOTIFICATION -> "通知"
     }
 
@@ -337,6 +382,36 @@ object NtfyReceiver {
             else -> "wss://$server"
         }
         return "$base/${config.topic.trim()}/ws"
+    }
+
+    @Synchronized
+    private fun isCurrent(generation: Long): Boolean {
+        val config = AppGraph.settings.receiver
+        return generation == connectionGeneration && socketKey == keyOf(config) && canReceive(config)
+    }
+
+    @Synchronized
+    private fun isCurrentSession(session: Long, config: ReceiverConfig): Boolean =
+        session == sessionGeneration && config == AppGraph.settings.receiver && canReceive(config)
+
+    private fun canReceive(config: ReceiverConfig): Boolean =
+        AppGraph.settings.listening && AppGraph.settings.receiverRole && config.enabled
+
+    private fun hasNetwork(context: Context): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return true
+        val manager = context.getSystemService<ConnectivityManager>() ?: return true
+        return manager.activeNetwork != null
+    }
+
+    /** 附件可能托管在第三方域名，不把接收端口令发送到不同源。 */
+    internal fun attachmentToken(config: ReceiverConfig, url: String): String {
+        val server = webSocketUrl(config)
+            .replaceFirst("wss://", "https://").replaceFirst("ws://", "http://").toHttpUrlOrNull()
+            ?: return ""
+        val target = url.toHttpUrlOrNull() ?: return ""
+        return config.token.takeIf {
+            server.scheme == target.scheme && server.host == target.host && server.port == target.port
+        }.orEmpty()
     }
 
     private fun keyOf(config: ReceiverConfig): String =

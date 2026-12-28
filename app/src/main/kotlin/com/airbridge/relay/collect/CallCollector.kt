@@ -44,8 +44,8 @@ object CallCollector {
                 handle(context, state, phoneNumber)
             }
         }
-        listener = stateListener
         runCatching { telephony.listen(stateListener, PhoneStateListener.LISTEN_CALL_STATE) }
+            .onSuccess { listener = stateListener }
     }
 
     fun stop(context: Context) {
@@ -62,6 +62,7 @@ object CallCollector {
         answered = false
         ringingNumber = null
         ringingStartedAt = 0L
+        lastRingingAt = 0L
     }
 
     @Synchronized
@@ -69,7 +70,8 @@ object CallCollector {
         if (state == lastState) return
         lastState = state
         val app = context.applicationContext
-        val listening = AppGraph.settings.listening
+        val settings = AppGraph.settings
+        val listening = settings.listening && !settings.receiverRole && !settings.rules.paused && settings.rules.callEnabled
         when (state) {
             TelephonyManager.CALL_STATE_RINGING -> {
                 val now = System.currentTimeMillis()

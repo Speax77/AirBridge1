@@ -20,9 +20,13 @@ object Relay {
         if (filtered.type != EventType.TEST && Dedupe.isDuplicate(filtered, rules.dedupeSeconds)) return null
 
         return AppGraph.scope.launch {
-            MessageQueue.enqueue(app, filtered)
-            FlushScheduler.backup(app)
-            MessageQueue.flush(app)
+            val settings = AppGraph.settings
+            if (settings.receiverRole || settings.rules.paused ||
+                (!settings.listening && filtered.type != EventType.TEST)) return@launch
+            val id = MessageQueue.enqueue(app, filtered)
+            // 关闭监听后，仅这次手动测试可以发送，不顺带补发存量消息。
+            if (settings.listening) FlushScheduler.backup(app)
+            MessageQueue.flush(app, testId = id.takeIf { filtered.type == EventType.TEST })
         }
     }
 }

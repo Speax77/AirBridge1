@@ -79,82 +79,82 @@ val VENDOR_GUIDES: List<VendorGuide> = listOf(
     VendorGuide(
         Vendor.XIAOMI,
         "小米 / 红米",
-        "1. 设置 → 应用设置 → 应用管理 → AirBridge：打开「自启动」，省电策略选「无限制」。\n" +
+        "1. 设置 → 应用设置 → 应用管理 → Q：打开「自启动」，省电策略选「无限制」。\n" +
             "2. 应用详情 → 权限管理 / 其他权限：允许「后台弹出界面」「显示悬浮窗」「锁屏显示」。\n" +
-            "3. 设置 → 电池：关闭省电模式；应用智能省电里把 AirBridge 设为「无限制」。\n" +
+            "3. 设置 → 电池：关闭省电模式；应用智能省电里把 Q 设为「无限制」。\n" +
             "4. 设置 → WLAN → 高级设置：如有「休眠时保持 WLAN 连接」请打开。\n" +
-            "5. 最近任务下拉 AirBridge 卡片加锁；手机管家 → 清理加速 加入白名单；不要开启「隐藏后台」。\n" +
+            "5. 最近任务下拉 Q 卡片加锁；手机管家 → 清理加速 加入白名单；不要开启「隐藏后台」。\n" +
             "6. 短信 App → 右上角设置 → 短信智能识别：关闭「锁屏时屏蔽验证码」，否则锁屏验证码通知会变成星号。\n" +
-            "7. 手机管家 / 安全中心 → 授权管理 → 应用权限管理 → AirBridge → 短信：打开「通知类短信」，验证码短信才能通过短信通道读到。",
+            "7. 手机管家 / 安全中心 → 授权管理 → 应用权限管理 → Q → 短信：打开「通知类短信」，验证码短信才能通过短信通道读到。",
         actions = listOf(BrandAction.OPEN_APP_DETAILS, BrandAction.OPEN_APP_DETAILS, BrandAction.OPEN_BATTERY_SETTINGS, BrandAction.OPEN_WIFI_SETTINGS, BrandAction.NONE, BrandAction.NONE, BrandAction.NONE)
     ),
     VendorGuide(
         Vendor.HUAWEI,
         "华为 / 荣耀",
-        "1. 设置 → 应用和服务 → 应用启动管理 → AirBridge：关闭「自动管理」，打开允许自启动、允许关联启动、允许后台活动。\n" +
+        "1. 设置 → 应用和服务 → 应用启动管理 → Q：关闭「自动管理」，打开允许自启动、允许关联启动、允许后台活动。\n" +
             "2. 设置 → 电池 → 更多电池设置：打开「休眠时始终保持网络连接」，关闭省电模式。\n" +
-            "3. 设置 → 电池 → 耗电管理 → AirBridge：允许后台活动。\n" +
-            "4. 最近任务下拉 AirBridge 卡片加锁；不要开启「隐藏后台」，否则无法锁定。\n" +
-            "5. 手机管家 → 清理加速：把 AirBridge 加入白名单。",
+            "3. 设置 → 电池 → 耗电管理 → Q：允许后台活动。\n" +
+            "4. 最近任务下拉 Q 卡片加锁；不要开启「隐藏后台」，否则无法锁定。\n" +
+            "5. 手机管家 → 清理加速：把 Q 加入白名单。",
         actions = listOf(BrandAction.OPEN_AUTO_START, BrandAction.OPEN_BATTERY_SETTINGS, BrandAction.OPEN_APP_DETAILS, BrandAction.NONE, BrandAction.NONE)
     ),
     VendorGuide(
         Vendor.COLOROS,
         "OPPO / 一加 / realme",
-        "1. 设置 → 应用 → 应用管理 → AirBridge → 耗电管理：选择「允许完全后台行为」，「耗电异常优化」设为「不优化」。\n" +
-            "2. 自启动：ColorOS 15 及以上在 设置 → 应用 → 自启动 打开 AirBridge；旧版在 手机管家 → 权限隐私 → 自启动管理，打开自启动和关联启动。\n" +
-            "3. 设置 → 电池 → 省电设置 / 更多电池设置：关闭「睡眠待机优化」和「省电模式」。\n" +
-            "4. 最近任务 → 点 AirBridge 卡片右上角「⋮ / 更多」→「锁定」。\n" +
-            "5. 手机管家 → 清理加速 加入白名单；不要在最近任务里隐藏 AirBridge。",
+        "1. 设置 → 应用 → 应用管理 → Q → 耗电管理：允许后台活动（部分版本叫「允许完全后台行为」），如有单应用耗电优化，选择不优化。\n" +
+            "2. 设置 → 应用 → 自启动（旧版可在手机管家 → 权限隐私找到）：打开 Q 的自启动；如有关联启动，也允许。\n" +
+            "3. 如锁屏后仍收不到消息，先检查 Q 的后台数据与网络权限；必要时关闭睡眠待机优化或省电模式，可能增加整机耗电。\n" +
+            "4. 最近任务 → 点 Q 卡片的「更多」→ 锁定。开关路径随 ColorOS 版本而异；找不到时在设置中搜索相关名称。\n" +
+            "5. 手机管家 → 清理加速，如有白名单请加入 Q，保留常驻服务通知。系统强制停止应用后需手动重新打开，任何应用都不能保证强停后自行恢复。",
         actions = listOf(BrandAction.OPEN_APP_DETAILS, BrandAction.OPEN_AUTO_START, BrandAction.OPEN_BATTERY_SETTINGS, BrandAction.NONE, BrandAction.NONE)
     ),
     VendorGuide(
         Vendor.VIVO,
         "vivo / iQOO",
-        "1. 设置 → 电池 → 后台耗电管理 → AirBridge：选择「允许后台高耗电」（或「不限制后台耗电」）。\n" +
-            "2. 手机管家 / i 管家 → 应用管理 → 权限管理 → 自启动：打开 AirBridge；设置 → 应用与权限 → 权限管理 → 单项权限：允许「悬浮窗」「锁屏显示」「后台弹出界面」。\n" +
+        "1. 设置 → 电池 → 后台耗电管理 → Q：选择「允许后台高耗电」（或「不限制后台耗电」）。\n" +
+            "2. 手机管家 / i 管家 → 应用管理 → 权限管理 → 自启动：打开 Q；设置 → 应用与权限 → 权限管理 → 单项权限：允许「悬浮窗」「锁屏显示」「后台弹出界面」。\n" +
             "3. 设置 → 电池 → 省电管理 / 更多设置：关闭「睡眠待机优化 / 睡眠模式」，选均衡或正常模式；不要开超级省电（会熄屏 5 分钟断网）。\n" +
             "4. i 管家 → 流量管理：关闭「省流量模式」。\n" +
-            "5. 最近任务下拉 AirBridge 卡片锁定；不要在最近任务里隐藏 AirBridge。",
+            "5. 最近任务下拉 Q 卡片锁定；不要在最近任务里隐藏 Q。",
         actions = listOf(BrandAction.OPEN_BATTERY_SETTINGS, BrandAction.OPEN_AUTO_START, BrandAction.OPEN_BATTERY_SETTINGS, BrandAction.NONE, BrandAction.NONE)
     ),
     VendorGuide(
         Vendor.SAMSUNG,
         "三星",
-        "1. 设置 → 应用程序 → AirBridge → 电池：选择「不受限制」，并打开「允许后台活动」。\n" +
-            "2. 设置 → 电池 → 后台使用限制：关闭「让未使用的应用休眠」，把 AirBridge 加入「从不休眠的应用」。\n" +
+        "1. 设置 → 应用程序 → Q → 电池：选择「不受限制」，并打开「允许后台活动」。\n" +
+            "2. 设置 → 电池 → 后台使用限制：关闭「让未使用的应用休眠」，把 Q 加入「从不休眠的应用」。\n" +
             "3. 关闭省电模式和自适应省电；设置 → 连接 → WLAN → 高级：如有「休眠时保持 WLAN 连接」请选「始终」。\n" +
-            "4. 最近任务 → 点 AirBridge 图标 →「保持打开」。\n" +
+            "4. 最近任务 → 点 Q 图标 →「保持打开」。\n" +
             "5. 不要放进「睡眠应用 / 深度睡眠应用」；关闭省流量模式。",
         actions = listOf(BrandAction.OPEN_APP_DETAILS, BrandAction.OPEN_BATTERY_SETTINGS, BrandAction.OPEN_BATTERY_SETTINGS, BrandAction.NONE, BrandAction.NONE)
     ),
     VendorGuide(
         Vendor.MEIZU,
         "魅族",
-        "1. 设置 → 手机管家 → 隐私权限 → 后台管理：AirBridge 设为「允许后台运行」。\n" +
-            "2. 设置 → 手机管家 → 隐私权限 → 自启动管理：打开 AirBridge 自启动。\n" +
-            "3. 设置 → 应用管理 → AirBridge → 电池：设为「不优化」；关闭省电模式。\n" +
-            "4. 多任务卡片点 AirBridge 图标 →「锁定」。\n" +
+        "1. 设置 → 手机管家 → 隐私权限 → 后台管理：Q 设为「允许后台运行」。\n" +
+            "2. 设置 → 手机管家 → 隐私权限 → 自启动管理：打开 Q 自启动。\n" +
+            "3. 设置 → 应用管理 → Q → 电池：设为「不优化」；关闭省电模式。\n" +
+            "4. 多任务卡片点 Q 图标 →「锁定」。\n" +
             "5. 手机管家 → 清理加速 加入白名单；如有「休眠保持网络连接」请打开。",
         actions = listOf(BrandAction.OPEN_APP_DETAILS, BrandAction.OPEN_AUTO_START, BrandAction.OPEN_BATTERY_SETTINGS, BrandAction.NONE, BrandAction.NONE)
     ),
     VendorGuide(
         Vendor.PIXEL,
         "原生 Android / Pixel",
-        "1. 设置 → 应用 → AirBridge → 电池：关闭「如果应用未使用则暂停」，打开允许后台使用，并选择「不受限制」。\n" +
-            "2. 设置 → 应用 → AirBridge → 流量：打开「允许后台数据使用」，关闭「流量节省程序」对本应用的限制。\n" +
+        "1. 设置 → 应用 → Q → 电池：关闭「如果应用未使用则暂停」，打开允许后台使用，并选择「不受限制」。\n" +
+            "2. 设置 → 应用 → Q → 流量：打开「允许后台数据使用」，关闭「流量节省程序」对本应用的限制。\n" +
             "3. 设置 → 电池：关闭省电模式；设置 → 网络和互联网 → 数据节省程序：设为关闭。\n" +
             "4. 设置 → WLAN → 高级：如有「休眠时保持 WLAN 连接」请打开。\n" +
-            "5. 最近任务里不要划掉 AirBridge，也不要在设置里强制停止它。",
+            "5. 最近任务里不要划掉 Q，也不要在设置里强制停止它。",
         actions = listOf(BrandAction.OPEN_APP_DETAILS, BrandAction.OPEN_APP_DETAILS, BrandAction.OPEN_BATTERY_SETTINGS, BrandAction.OPEN_WIFI_SETTINGS, BrandAction.NONE)
     ),
     VendorGuide(
         Vendor.OTHER,
         "其他安卓",
-        "1. 设置 → 应用 → AirBridge → 电池：选择「不限制 / 无限制 / 允许后台活动」。\n" +
+        "1. 设置 → 应用 → Q → 电池：选择「不限制 / 无限制 / 允许后台活动」。\n" +
             "2. 允许自启动 / 后台启动（不同品牌入口不同，可在设置顶部搜索「自启动」）。\n" +
             "3. 关闭省电模式和睡眠模式；在设置里搜索「保持网络连接 / 休眠联网」，打开锁屏不断网。\n" +
-            "4. 最近任务里找到 AirBridge 卡片并锁定（或「更多 → 锁定」、下拉加锁）。\n" +
+            "4. 最近任务里找到 Q 卡片并锁定（或「更多 → 锁定」、下拉加锁）。\n" +
             "5. 手机管家 / 安全中心 → 清理加速：加入白名单；关闭省流量模式，允许后台数据。",
         actions = listOf(BrandAction.OPEN_APP_DETAILS, BrandAction.OPEN_AUTO_START, BrandAction.OPEN_BATTERY_SETTINGS, BrandAction.NONE, BrandAction.NONE)
     )

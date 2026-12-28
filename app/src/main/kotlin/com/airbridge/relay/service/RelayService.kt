@@ -9,6 +9,10 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ServiceInfo
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
@@ -23,29 +27,32 @@ import com.airbridge.relay.core.AppGraph
 import com.airbridge.relay.core.MessageQueue
 import com.airbridge.relay.data.AppDatabase
 import com.airbridge.relay.receive.NtfyReceiver
-import com.airbridge.relay.update.UpdatePromptManager
+import com.airbridge.relay.work.FlushScheduler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.isActive
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
-/** 常驻前台服务：保持进程存活、监听来电、周期补发。 */
+/** 常驻前台服务：按设备角色监听，网络恢复时补发。 */
 class RelayService : Service() {
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val flushRequests = Channel<Unit>(Channel.CONFLATED)
     private var pendingCount = 0
+    private var networkCallback: ConnectivityManager.NetworkCallback? = null
 
     // 锁屏期间发不出去的消息，亮屏后立刻补发，不等下一轮定时任务
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             if (intent?.action == Intent.ACTION_SCREEN_ON || intent?.action == Intent.ACTION_USER_PRESENT) {
-                scope.launch { MessageQueue.flush(this@RelayService) }
+                requestFlush()
             }
         }
     }
@@ -54,10 +61,12 @@ class RelayService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        // 先满足系统的前台服务启动时限，再订阅数据库与联网。
+        if (!startForegroundCompat()) {
+            stopSelf()
+            return
+        }
         setRunning(true)
-        startForegroundCompat()
-        applyMode()
-
         ContextCompat.registerReceiver(
             this,
             screenReceiver,
@@ -67,81 +76,120 @@ class RelayService : Service() {
             },
             ContextCompat.RECEIVER_NOT_EXPORTED
         )
-
+        watchNetwork()
+        scope.launch {
+            for (ignored in flushRequests) {
+                if (AppGraph.settings.listening && !AppGraph.settings.receiverRole &&
+                    !AppGraph.settings.rules.paused &&
+                    AppDatabase.get(this@RelayService).messageDao().pendingCountNow() > 0) {
+                    if (!MessageQueue.flush(this@RelayService)) FlushScheduler.backup(this@RelayService)
+                }
+            }
+        }
         scope.launch {
             AppDatabase.get(this@RelayService).messageDao().pendingCount().collect { count ->
-                pendingCount = count
-                getSystemService<NotificationManager>()
-                    ?.notify(NOTIFICATION_ID, buildNotification())
+                if (pendingCount != count) {
+                    pendingCount = count
+                    updateNotification()
+                }
             }
         }
         scope.launch {
-            // 接收端联机状态变化时刷新常驻通知上的文案
             NtfyReceiver.state.collect {
-                getSystemService<NotificationManager>()
-                    ?.notify(NOTIFICATION_ID, buildNotification())
+                if (AppGraph.settings.receiverRole) updateNotification()
             }
         }
         scope.launch {
-            while (isActive) {
-                delay(FLUSH_INTERVAL_MILLIS)
-                MessageQueue.flush(this@RelayService)
+            val settings = AppGraph.settings
+            settings.revision.map {
+                listOf(settings.listening, settings.receiverRole, settings.rules.paused,
+                    settings.rules.callEnabled, settings.receiver, settings.channels, settings.callForward.scheduleEnabled)
+            }.distinctUntilChanged().collect {
+                if (!settings.listening) {
+                    FlushScheduler.cancel(this@RelayService)
+                    stopSelf()
+                } else {
+                    applyMode()
+                    FlushScheduler.periodic(this@RelayService)
+                    requestFlush()
+                    updateNotification()
+                }
             }
         }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (!AppGraph.settings.listening || UpdatePromptManager.isCriticalBlocked(this)) {
+        if (!AppGraph.settings.listening || !isRunning()) {
             stopSelf()
             return START_NOT_STICKY
         }
-        startForegroundCompat()
-        // 用户在设置里切换了模式，或者改了接收端配置，这里重新对齐
+        // 显式再次启动时重查权限；普通前后台切换不需要重建服务。
         applyMode()
+        requestFlush()
         return START_STICKY
-    }
-
-    override fun onTaskRemoved(rootIntent: Intent?) {
-        super.onTaskRemoved(rootIntent)
-        if (!AppGraph.settings.listening || UpdatePromptManager.isCriticalBlocked(this)) return
-        // 个别 ROM 在划掉任务时会顺带停掉服务；这里重新声明前台状态并把服务拉回来
-        runCatching { startForegroundCompat() }
-        runCatching { start(applicationContext) }
     }
 
     override fun onDestroy() {
         setRunning(false)
+        scope.cancel()
+        flushRequests.close()
         runCatching { unregisterReceiver(screenReceiver) }
+        networkCallback?.let { callback ->
+            runCatching { getSystemService<ConnectivityManager>()?.unregisterNetworkCallback(callback) }
+        }
+        networkCallback = null
         CallCollector.stop(this)
         NtfyReceiver.stop()
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
-        scope.cancel()
         super.onDestroy()
-        // 被系统回收而不是用户主动关闭监听时，尽力重新拉起；系统不允许时会静默放弃
-        if (AppGraph.settings.listening && !UpdatePromptManager.isCriticalBlocked(this)) {
-            runCatching { start(applicationContext) }
-        }
+        // 交给 START_STICKY、开机广播及 WorkManager；主动退出时不从 onDestroy 强行拉起。
     }
 
-    /** 发送端跑采集 + 来电监听；接收端只维持 ntfy 连接，不碰本机短信和通话。 */
+    private fun requestFlush() {
+        flushRequests.trySend(Unit)
+    }
+
+    private fun watchNetwork() {
+        val manager = getSystemService<ConnectivityManager>() ?: return
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                requestFlush()
+            }
+        }
+        runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                manager.registerDefaultNetworkCallback(callback)
+            } else {
+                manager.registerNetworkCallback(NetworkRequest.Builder()
+                    .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET).build(), callback)
+            }
+        }.onSuccess { networkCallback = callback }
+    }
+
     private fun applyMode() {
-        if (AppGraph.settings.receiverRole) {
-            // 接收端即使暂时关掉「正在接收」，也不能变成发送端去采集本机短信
+        val settings = AppGraph.settings
+        if (settings.receiverRole) {
             CallCollector.stop(this)
-            if (AppGraph.settings.receiver.enabled) NtfyReceiver.apply(this) else NtfyReceiver.stop()
+            if (settings.listening && settings.receiver.enabled) NtfyReceiver.apply(this) else NtfyReceiver.stop()
         } else {
             NtfyReceiver.stop()
-            CallCollector.start(this)
+            if (settings.listening && !settings.rules.paused && settings.rules.callEnabled) {
+                CallCollector.start(this)
+            } else CallCollector.stop(this)
         }
     }
 
-    private fun startForegroundCompat() {
+    private fun startForegroundCompat(): Boolean = runCatching {
         ServiceCompat.startForeground(
             this,
             NOTIFICATION_ID,
             buildNotification(),
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0
         )
+    }.isSuccess
+
+    private fun updateNotification() {
+        if (isRunning()) getSystemService<NotificationManager>()?.notify(NOTIFICATION_ID, buildNotification())
     }
 
     private fun buildNotification(): Notification {
@@ -162,6 +210,8 @@ class RelayService : Service() {
                     getString(R.string.status_text_receive_connecting)
                 else -> getString(R.string.status_text_receive_offline)
             }
+        } else if (AppGraph.settings.rules.paused) {
+            "转发已暂停"
         } else if (pendingCount > 0) {
             getString(R.string.status_text_pending, pendingCount)
         } else {
@@ -183,7 +233,6 @@ class RelayService : Service() {
 
     companion object {
         private const val NOTIFICATION_ID = 1001
-        private const val FLUSH_INTERVAL_MILLIS = 60_000L
 
         private val _running = MutableStateFlow(false)
 
@@ -197,7 +246,8 @@ class RelayService : Service() {
         }
 
         fun start(context: Context) {
-            if (UpdatePromptManager.isCriticalBlocked(context)) return
+            if (!AppGraph.settings.listening) return
+            FlushScheduler.periodic(context)
             ContextCompat.startForegroundService(context, Intent(context, RelayService::class.java))
         }
 
@@ -207,12 +257,12 @@ class RelayService : Service() {
          */
         fun ensureRunning(context: Context) {
             if (!AppGraph.settings.listening || _running.value) return
-            if (UpdatePromptManager.isCriticalBlocked(context)) return
-            runCatching { ContextCompat.startForegroundService(context, Intent(context, RelayService::class.java)) }
+            runCatching { start(context) }
         }
 
         fun stop(context: Context) {
             context.stopService(Intent(context, RelayService::class.java))
+            if (!AppGraph.settings.listening) FlushScheduler.cancel(context)
         }
     }
 }

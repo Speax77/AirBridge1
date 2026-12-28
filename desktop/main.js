@@ -9,7 +9,6 @@ const {
   ipcMain,
   nativeImage,
   nativeTheme,
-  net,
   powerMonitor,
   shell
 } = require('electron');
@@ -21,19 +20,10 @@ const http = require('http');
 const https = require('https');
 const QRCode = require('qrcode');
 const { TransferManager, parseTransferInput } = require('./transfer');
-const { Updater } = require('./updater');
 
-const APP_NAME = 'AirBridge';
-const APP_ID = 'com.airbridge.desktop';
+const APP_NAME = 'Q';
+const APP_ID = 'com.speax77.q.desktop';
 const MAX_HISTORY = 600;
-const AUTHOR_EMAIL = '2980792623@qq.com';
-const AUTHOR_GITHUB = 'https://github.com/mixsad';
-const REPO_URL = 'https://github.com/mixsad/AirBridge';
-const ISSUES_URL = 'https://github.com/mixsad/AirBridge/issues';
-const LICENSE_URL = 'https://github.com/mixsad/AirBridge/blob/main/LICENSE';
-const FEEDBACK_ENDPOINT = process.env.AIRBRIDGE_FEEDBACK_API || 'https://37poofp0r0dlggzm3v4.traesite.cn/feedback';
-const FEEDBACK_MAX = 1000;
-
 if (process.env.AIRBRIDGE_DESKTOP_DATA) {
   app.setPath('userData', process.env.AIRBRIDGE_DESKTOP_DATA);
 }
@@ -63,11 +53,10 @@ let historyDirty = false;
 let historySaveTimer = null;
 let activeNotifications = new Set();
 let transfer = null;
-let updater = null;
 const ALLOWED_TYPES = new Set(['sms', 'notification', 'call', 'missed_call', 'test']);
 
 function defaultTransferDir() {
-  return path.join(app.getPath('downloads'), 'AirBridge');
+  return path.join(app.getPath('downloads'), 'Q');
 }
 
 function getTransferDir() {
@@ -81,56 +70,12 @@ function sendToWindow(channel, payload) {
   }
 }
 
-function netPostJson(url, body, headers, timeout = 15000) {
-  return new Promise((resolve, reject) => {
-    let done = false;
-    let request = null;
-    const finish = (err, value) => {
-      if (done) return;
-      done = true;
-      clearTimeout(timer);
-      if (err) reject(err);
-      else resolve(value);
-    };
-    request = net.request({ method: 'POST', url, redirect: 'follow' });
-    request.setHeader('Content-Type', 'application/json; charset=utf-8');
-    for (const [key, value] of Object.entries(headers || {})) request.setHeader(key, value);
-    const timer = setTimeout(() => {
-      try { request.abort(); } catch (_) {}
-      finish(new Error('请求超时'));
-    }, timeout);
-    request.on('response', (response) => {
-      const chunks = [];
-      let size = 0;
-      response.on('data', (chunk) => {
-        size += chunk.length;
-        if (size > 256 * 1024) return;
-        chunks.push(chunk);
-      });
-      response.on('end', () => {
-        finish(null, {
-          status: response.statusCode || 0,
-          body: Buffer.concat(chunks).toString('utf8')
-        });
-      });
-      response.on('error', (err) => finish(err));
-    });
-    request.on('error', (err) => finish(err));
-    try {
-      request.write(body);
-      request.end();
-    } catch (err) {
-      finish(err);
-    }
-  });
-}
-
 function storePath() {
   return path.join(app.getPath('userData'), 'store.json');
 }
 
 function newConfig() {
-  let name = 'AirBridge Desktop';
+  let name = 'Q Desktop';
   try {
     name = os.hostname().replace(/\.local$/i, '').slice(0, 48) || name;
   } catch (_) {}
@@ -156,7 +101,7 @@ function sanitizeHistoryItem(item) {
     id,
     type: ALLOWED_TYPES.has(item.type) ? item.type : 'notification',
     source: cleanText(item.source, 200),
-    title: cleanText(item.title, 400) || 'AirBridge',
+    title: cleanText(item.title, 400) || 'Q',
     body: cleanText(item.body, 6000),
     code: item.code ? cleanText(item.code, 16) : '',
     simSlot: finiteNumber(item.simSlot, -1),
@@ -170,8 +115,7 @@ function loadStore() {
   const fallback = {
     config: null,
     settings: { autoLaunch: false, notifications: true, transferDir: '' },
-    history: [],
-    installId: ''
+    history: []
   };
   try {
     const raw = fs.readFileSync(storePath(), 'utf8');
@@ -181,19 +125,15 @@ function loadStore() {
       settings: Object.assign({}, fallback.settings, parsed && parsed.settings ? parsed.settings : {}),
       history: Array.isArray(parsed && parsed.history)
         ? parsed.history.map(sanitizeHistoryItem).filter(Boolean).slice(0, MAX_HISTORY)
-        : [],
-      installId: typeof (parsed && parsed.installId) === 'string' ? parsed.installId : ''
+        : []
     };
-    if (typeof safe.installId !== 'string' || !/^[0-9a-f]{16,64}$/.test(safe.installId)) {
-      safe.installId = crypto.randomBytes(12).toString('hex');
-    }
     if (safe.config) {
       if (typeof safe.config.server !== 'string' || !safe.config.server.startsWith('https://')) safe.config.server = 'https://ntfy.sh';
       if (typeof safe.config.topic !== 'string' || !safe.config.topic) safe.config.topic = newConfig().topic;
       let keyOk = false;
       try { keyOk = Buffer.from(String(safe.config.key || ''), 'base64').length === 32; } catch (_) {}
       if (!keyOk) safe.config.key = crypto.randomBytes(32).toString('base64');
-      if (typeof safe.config.name !== 'string' || !safe.config.name) safe.config.name = 'AirBridge Desktop';
+      if (typeof safe.config.name !== 'string' || !safe.config.name) safe.config.name = 'Q Desktop';
       if (typeof safe.config.token !== 'string') safe.config.token = '';
       safe.config.paired = !!safe.config.paired;
     }
@@ -296,7 +236,7 @@ function showWindow() {
 function updateTrayMenu() {
   if (!tray) return;
   const contextMenu = Menu.buildFromTemplate([
-    { label: '打开 AirBridge', click: showWindow },
+    { label: '打开 Q', click: showWindow },
     { type: 'separator' },
     { label: '退出', click: () => { isQuitting = true; app.quit(); } }
   ]);
@@ -312,7 +252,7 @@ function createTray() {
     image.setTemplateImage(true);
   }
   tray = new Tray(image.isEmpty() ? nativeImage.createEmpty() : image);
-  tray.setToolTip('AirBridge');
+  tray.setToolTip('Q');
   tray.on('click', showWindow);
   updateTrayMenu();
 }
@@ -383,7 +323,7 @@ function handleNtfyMessage(evt) {
     id,
     type,
     source: cleanText(payload.source, 200),
-    title: cleanText(payload.title, 400) || 'AirBridge',
+    title: cleanText(payload.title, 400) || 'Q',
     body: cleanText(payload.body, 6000),
     code: payload.code ? cleanText(payload.code, 16) : '',
     simSlot: finiteNumber(payload.simSlot, -1),
@@ -560,15 +500,15 @@ function setupMenu() {
   }
   const template = [
     {
-      label: 'AirBridge',
+      label: 'Q',
       submenu: [
-        { role: 'about', label: '关于 AirBridge' },
+        { role: 'about', label: '关于 Q' },
         { type: 'separator' },
-        { role: 'hide', label: '隐藏 AirBridge' },
+        { role: 'hide', label: '隐藏 Q' },
         { role: 'hideOthers', label: '隐藏其他' },
         { role: 'unhide', label: '全部显示' },
         { type: 'separator' },
-        { role: 'quit', label: '退出 AirBridge' }
+        { role: 'quit', label: '退出 Q' }
       ]
     },
     {
@@ -668,7 +608,7 @@ function setupIpc() {
   });
 
   ipcMain.handle('open:external', (event, url) => {
-    if (typeof url === 'string' && (/^https:\/\//.test(url) || url.startsWith(`mailto:${AUTHOR_EMAIL}`))) {
+    if (typeof url === 'string' && /^https:\/\//.test(url)) {
       shell.openExternal(url);
     }
     return true;
@@ -819,65 +759,7 @@ function setupIpc() {
     }
   });
 
-  ipcMain.handle('feedback:send', async (event, payload) => {
-    const kind = payload && payload.kind === 'app' ? 'app' : 'feature';
-    const content = String((payload && payload.content) || '').trim();
-    const contact = String((payload && payload.contact) || '').trim().slice(0, 120);
-    if (!content) return { ok: false, error: '先写一下想要的功能' };
-    if (content.length > FEEDBACK_MAX) return { ok: false, error: `内容最多 ${FEEDBACK_MAX} 个字` };
-    const body = JSON.stringify({
-      kind,
-      content,
-      contact,
-      version: app.getVersion(),
-      versionCode: 0,
-      device: `${os.platform()} ${os.arch()}`,
-      sdk: 0,
-      submittedAt: Date.now(),
-      website: ''
-    });
-    try {
-      const response = await netPostJson(FEEDBACK_ENDPOINT, body, {
-        'X-AirBridge-Install': store.installId || ''
-      });
-      if (response.status === 429) {
-        let info = {};
-        try { info = JSON.parse(response.body || '{}'); } catch (_) {}
-        const rule = info.scope === 'day' ? '24 小时最多 4 条' : '每小时最多 2 条';
-        const minutes = Math.max(1, Math.ceil(Number(info.retry_after_seconds || 0) / 60));
-        return { ok: false, error: `发送太频繁：${rule}。请 ${minutes} 分钟后再试。` };
-      }
-      if (response.status >= 200 && response.status < 300) return { ok: true };
-      let info = {};
-      try { info = JSON.parse(response.body || '{}'); } catch (_) {}
-      const map = {
-        invalid_content: `内容需要在 1 到 ${FEEDBACK_MAX} 个字之间`,
-        invalid_kind: '反馈类型不正确',
-        too_large: '内容太长了'
-      };
-      return { ok: false, error: map[info.error] || `提交失败（HTTP ${response.status}），可以改用邮件发送` };
-    } catch (err) {
-      return { ok: false, error: `提交失败：${(err && err.message) || '网络错误'}` };
-    }
-  });
 
-  ipcMain.handle('update:get', () => (updater ? updater.snapshot() : null));
-  ipcMain.handle('update:check', async () => {
-    if (!updater) return { ok: false, error: '更新服务还没准备好' };
-    return updater.check();
-  });
-  ipcMain.handle('update:download', async () => {
-    if (!updater) return { ok: false, error: '更新服务还没准备好' };
-    return updater.download();
-  });
-  ipcMain.handle('update:cancel', () => {
-    if (updater) updater.cancel();
-    return updater ? updater.snapshot() : null;
-  });
-  ipcMain.handle('update:install', async () => {
-    if (!updater) return { ok: false, error: '更新服务还没准备好' };
-    return updater.install();
-  });
 }
 
 function transferKnownPath(target) {
@@ -902,7 +784,6 @@ app.whenReady().then(async () => {
   if (typeof store.settings.transferDir !== 'string' || !store.settings.transferDir.trim()) {
     store.settings.transferDir = defaultTransferDir();
   }
-  if (!store.installId) store.installId = crypto.randomBytes(12).toString('hex');
   for (const item of store.history) {
     if (item && item.id) seenIds.add(item.id);
   }
@@ -913,15 +794,6 @@ app.whenReady().then(async () => {
     pagePath: path.join(__dirname, 'renderer', 'transfer.html'),
     onChange: (snapshot) => sendToWindow('transfer:update', snapshot)
   });
-  updater = new Updater({
-    app,
-    onChange: (snapshot) => sendToWindow('update:update', snapshot),
-    quit: () => {
-      isQuitting = true;
-      app.quit();
-    }
-  });
-
   await refreshQr();
   persistStore();
 
@@ -942,7 +814,6 @@ app.on('before-quit', () => {
   isQuitting = true;
   stopStream();
   if (transfer) transfer.dispose();
-  if (updater) updater.dispose();
   if (historySaveTimer) {
     clearTimeout(historySaveTimer);
     historySaveTimer = null;

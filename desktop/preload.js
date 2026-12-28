@@ -39,16 +39,5 @@ contextBridge.exposeInMainWorld('airbridge', {
   // 设置：传输保存位置
   chooseTransferDir: () => ipcRenderer.invoke('settings:choose-transfer-dir'),
   resetTransferDir: () => ipcRenderer.invoke('settings:reset-transfer-dir'),
-  openTransferDir: () => ipcRenderer.invoke('settings:open-transfer-dir'),
-
-  // 联系作者
-  sendFeedback: (payload) => ipcRenderer.invoke('feedback:send', payload),
-
-  // 检查更新
-  getUpdateState: () => ipcRenderer.invoke('update:get'),
-  onUpdate: (callback) => subscribe('update:update', callback),
-  checkUpdate: () => ipcRenderer.invoke('update:check'),
-  downloadUpdate: () => ipcRenderer.invoke('update:download'),
-  cancelUpdate: () => ipcRenderer.invoke('update:cancel'),
-  installUpdate: () => ipcRenderer.invoke('update:install')
+  openTransferDir: () => ipcRenderer.invoke('settings:open-transfer-dir')
 });

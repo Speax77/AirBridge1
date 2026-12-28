@@ -6,10 +6,6 @@ object SenderRegistry {
 
     private val senders: List<Sender> = listOf(
         BarkSender(),
-        FeishuSender(),
-        WeComSender(),
-        DingTalkSender(),
-        TelegramSender(),
         NtfySender(),
         DesktopSender(),
         EmailSender(),

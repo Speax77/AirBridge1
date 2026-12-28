@@ -96,7 +96,7 @@ import kotlinx.coroutines.delay
 
 @Composable
 fun GlassBackground(modifier: Modifier = Modifier) {
-    Box(modifier.fillMaxSize().background(pageColor()))
+    QBackdrop(modifier.fillMaxSize())
 }
 
 @Composable

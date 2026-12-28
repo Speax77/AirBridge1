@@ -67,6 +67,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.airbridge.relay.ui.fluid.FluidSphere
+import com.airbridge.relay.ui.fluid.FluidStatus
 import com.airbridge.relay.core.AppGraph
 import com.airbridge.relay.core.EventType
 import com.airbridge.relay.data.AppDatabase
@@ -274,6 +276,20 @@ fun ReceiverScreen(
             .imePadding()
     ) {
         item {
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                FluidSphere(
+                    status = when {
+                        !config.enabled || config.topic.isBlank() -> FluidStatus.OFF
+                        connected -> FluidStatus.NORMAL
+                        failure != null -> FluidStatus.ERROR
+                        else -> FluidStatus.PAUSED
+                    },
+                    modifier = Modifier.size(172.dp),
+                    messageId = messages.firstOrNull()?.id ?: 0L,
+                    active = active,
+                    background = LocalQWallpaper.current?.image
+                )
+            }
             Spacer(Modifier.height(10.dp))
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 StatusDot(statusColor(config, state), pulsing = connected, size = 8.dp)

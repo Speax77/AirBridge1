@@ -20,5 +20,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "AirBridge"
+rootProject.name = "Q"
 include(":app")

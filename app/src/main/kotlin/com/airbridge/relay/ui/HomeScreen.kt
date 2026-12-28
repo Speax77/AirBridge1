@@ -57,6 +57,9 @@ import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.airbridge.relay.ui.fluid.FluidSphere
+import com.airbridge.relay.ui.fluid.FluidStatus
+import com.airbridge.relay.data.MessageEntity
 import com.airbridge.relay.core.AppGraph
 import com.airbridge.relay.core.MessageQueue
 import com.airbridge.relay.data.AppDatabase
@@ -74,7 +77,7 @@ enum class InfoTopic(val title: String, val body: String) {
     ),
     SMS(
         "短信权限",
-        "用来接收系统短信广播，不需要把 AirBridge 设为默认短信应用。"
+        "用来接收系统短信广播，不需要把 Q 设为默认短信应用。"
     ),
     NOTIFICATION_LISTENER(
         "通知使用权",
@@ -96,6 +99,7 @@ enum class InfoTopic(val title: String, val body: String) {
 @Composable
 fun HomeScreen(
     revision: Long,
+    active: Boolean = true,
     onNavigate: (Tab) -> Unit,
     onOpenCallForward: () -> Unit
 ) {
@@ -119,6 +123,25 @@ fun HomeScreen(
     val channels = remember(revision) { SenderRegistry.enabled(AppGraph.settings) }
     val pending by remember { AppDatabase.get(context).messageDao().pendingCount() }
         .collectAsStateWithLifecycle(initialValue = 0)
+
+    val dao = remember { AppDatabase.get(context).messageDao() }
+    val recent by remember(dao) { dao.recent(1) }.collectAsStateWithLifecycle(initialValue = emptyList())
+    val todayStart = remember(resumeTick) {
+        java.util.Calendar.getInstance().apply {
+            set(java.util.Calendar.HOUR_OF_DAY, 0)
+            set(java.util.Calendar.MINUTE, 0)
+            set(java.util.Calendar.SECOND, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }.timeInMillis
+    }
+    val sentToday by remember(dao, todayStart) { dao.sentSince(todayStart) }.collectAsStateWithLifecycle(initialValue = 0)
+    val fluidStatus = when {
+        !listening -> FluidStatus.OFF
+        rules.paused -> FluidStatus.PAUSED
+        !serviceRunning || !state.channelReady || recent.firstOrNull()?.status == MessageEntity.STATUS_FAILED -> FluidStatus.ERROR
+        else -> FluidStatus.NORMAL
+    }
+    val wallpaper = LocalQWallpaper.current?.image
 
     // 权限弹窗的按钮在屏幕底部，弹窗切换的空隙里连点会落到下面的按钮上，
     // 所以请求进行中和刚结束的一小段时间不响应。
@@ -182,6 +205,8 @@ fun HomeScreen(
     ) {
         item {
             Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                FluidSphere(status = fluidStatus, modifier = Modifier.size(224.dp), messageId = recent.firstOrNull()?.id ?: 0L, active = active, background = wallpaper)
+                Spacer(Modifier.height(12.dp))
                 AnimatedContent(targetState = heading, transitionSpec = {
                     (fadeIn(tween(170, 70)) + slideInVertically(tween(250)) { it / 4 }) togetherWith
                         (fadeOut(tween(95)) + slideOutVertically(tween(140)) { -it / 5 })
@@ -199,6 +224,16 @@ fun HomeScreen(
                     }, color = tone, style = MaterialTheme.typography.bodyMedium)
                     Spacer(Modifier.width(4.dp))
                     Icon(Icons.Rounded.ChevronRight, null, tint = tone, modifier = Modifier.size(17.dp))
+                }
+                Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(sentToday.toString(), style = MaterialTheme.typography.titleLarge)
+                        Text("今日转发", style = MaterialTheme.typography.labelSmall, color = mutedTextColor())
+                    }
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(pending.toString(), style = MaterialTheme.typography.titleLarge)
+                        Text("待发送", style = MaterialTheme.typography.labelSmall, color = mutedTextColor())
+                    }
                 }
                 Spacer(Modifier.height(14.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
