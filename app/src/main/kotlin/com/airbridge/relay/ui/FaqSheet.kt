@@ -105,6 +105,10 @@ fun FaqSheet(onDismiss: () -> Unit) {
                         answer = "检查服务器地址和 Topic 是否与发送端一致，是否误填了 Access Token；切换网络或飞行模式后会自动重连。部分服务器需要 https / wss，公共 ntfy.sh 不需要填写 Token。"
                     ),
                     FaqItem(
+                        question = "消息会发到哪里，本机记录保留多久？",
+                        answer = "消息只发往你启用的推送通道；接收端只订阅你填写的 ntfy 主题。本机发送和接收记录会定期清理超过 30 天的记录。第三方通道的保存方式由该服务决定。"
+                    ),
+                    FaqItem(
                         question = "想重新选择发送端或接收端，或者彻底重来",
                         answer = "到设置 → 引导与重置：「重走引导」只重新选择角色并检查配置，保留已有数据；「恢复出厂设置」会清除所有设置、记录和权限并退出，重新打开即进入首次引导。"
                     )
@@ -149,12 +153,6 @@ fun FaqSheet(onDismiss: () -> Unit) {
                 Spacer(Modifier.width(13.dp))
                 Column(Modifier.weight(1f)) {
                     Text("常见问题解答", style = MaterialTheme.typography.titleLarge)
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        "转发失败、收不到通知、后台掉线等常见情况",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
                 }
             }
 

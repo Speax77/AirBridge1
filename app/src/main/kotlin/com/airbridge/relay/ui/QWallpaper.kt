@@ -3,6 +3,9 @@ package com.airbridge.relay.ui
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas as AndroidCanvas
+import android.graphics.Paint
+import android.graphics.RectF
 import android.graphics.ImageDecoder
 import android.os.Build
 import android.net.Uri
@@ -18,18 +21,28 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -40,11 +53,14 @@ internal class QWallpaperState(context: Context) {
     private val prefs = context.getSharedPreferences("q_wallpaper", Context.MODE_PRIVATE)
     val file = File(context.filesDir, "wallpaper.jpg")
     var image by mutableStateOf<Bitmap?>(null)
+    private var cachedBackdrop by mutableStateOf<Bitmap?>(null)
+    val fluidImage: Bitmap? get() = if (image == null) null else cachedBackdrop
     var brightness by mutableFloatStateOf(prefs.getFloat("brightness", .88f).coerceIn(.35f, 1f))
     var tint by mutableFloatStateOf(prefs.getFloat("tint", .60f).coerceIn(.35f, .85f))
     var blur by mutableFloatStateOf(prefs.getFloat("blur", 8f).coerceIn(0f, 28f))
     var bounds by mutableStateOf(IntSize.Zero)
     var origin by mutableStateOf(IntOffset.Zero)
+    fun publishBackdrop(bitmap: Bitmap?) { cachedBackdrop = bitmap }
     fun save() = prefs.edit().putFloat("brightness", brightness).putFloat("tint", tint).putFloat("blur", blur).apply()
 }
 
@@ -56,6 +72,27 @@ internal fun QWallpaperHost(content: @Composable () -> Unit) {
     val state = remember(context.applicationContext) { QWallpaperState(context.applicationContext) }
     LaunchedEffect(state) {
         state.image = withContext(Dispatchers.IO) { BitmapFactory.decodeFile(state.file.path) }
+    }
+    val dark = isAppDark()
+    val density = LocalDensity.current.density
+    val image = state.image
+    val bounds = state.bounds
+    val brightness = state.brightness
+    val tint = state.tint
+    val blur = state.blur
+    // Recalculate only when the wallpaper, material settings or window size changes.
+    // The pager and lens sample the same immutable cached image at their actual window positions.
+    LaunchedEffect(image, bounds, dark, density, brightness, tint, blur) {
+        if (image == null) {
+            state.publishBackdrop(null)
+        } else if (bounds.width > 0 && bounds.height > 0) {
+            // Coalesce rapid slider updates without scheduling any work on page swipes.
+            if (state.fluidImage != null) delay(48L)
+            val backdrop = withContext(Dispatchers.Default) {
+                renderBackdrop(image, bounds, density, brightness, tint, blur, dark)
+            }
+            state.publishBackdrop(backdrop)
+        }
     }
     CompositionLocalProvider(LocalQWallpaper provides state, content = content)
 }
@@ -86,6 +123,103 @@ private fun decodeWallpaper(context: Context, uri: Uri): Bitmap? {
     return result
 }
 
+private suspend fun renderBackdrop(
+    source: Bitmap,
+    bounds: IntSize,
+    density: Float,
+    brightness: Float,
+    tint: Float,
+    blur: Float,
+    dark: Boolean
+): Bitmap {
+    val downsample = (1080f / maxOf(bounds.width, bounds.height)).coerceAtMost(1f)
+    val w = (bounds.width * downsample).roundToInt().coerceAtLeast(1)
+    val h = (bounds.height * downsample).roundToInt().coerceAtLeast(1)
+    val result = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+    result.eraseColor(if (dark) 0xFF10192D.toInt() else 0xFFF8FBFF.toInt())
+    // Bake a single centered cover crop in window aspect ratio, never a per-page crop.
+    val cover = maxOf(bounds.width.toFloat() / source.width, bounds.height.toFloat() / source.height)
+    val cropW = source.width * cover * w / bounds.width
+    val cropH = source.height * cover * h / bounds.height
+    val left = (w - cropW) / 2f
+    val top = (h - cropH) / 2f
+    AndroidCanvas(result).drawBitmap(
+        source, null, RectF(left, top, left + cropW, top + cropH),
+        Paint(Paint.FILTER_BITMAP_FLAG or Paint.DITHER_FLAG)
+    )
+
+    try {
+        val pixels = IntArray(w * h)
+        result.getPixels(pixels, 0, w, 0, 0, w, h)
+        val radius = (blur * density * downsample * .58f).roundToInt().coerceIn(0, 64)
+        if (radius > 0) {
+            val scratch = IntArray(pixels.size)
+            repeat(2) {
+                currentCoroutineContext().ensureActive()
+                blurWallpaperPass(pixels, scratch, w, h, radius, horizontal = true)
+                currentCoroutineContext().ensureActive()
+                blurWallpaperPass(scratch, pixels, w, h, radius, horizontal = false)
+            }
+        }
+        currentCoroutineContext().ensureActive()
+        tintWallpaperPixels(pixels, brightness, tint, dark)
+        result.setPixels(pixels, 0, w, 0, 0, w, h)
+        return result
+    } catch (error: Throwable) {
+        result.recycle()
+        throw error
+    }
+}
+
+// Edge-clamped separable blur: cost is linear in pixels, independent of the radius.
+internal fun blurWallpaperPass(
+    input: IntArray,
+    output: IntArray,
+    width: Int,
+    height: Int,
+    radius: Int,
+    horizontal: Boolean
+) {
+    val span = if (horizontal) width else height
+    val lines = if (horizontal) height else width
+    val step = if (horizontal) 1 else width
+    val count = radius * 2 + 1
+    val half = count / 2
+    for (line in 0 until lines) {
+        val start = if (horizontal) line * width else line
+        var r = 0; var g = 0; var b = 0
+        for (k in -radius..radius) {
+            val color = input[start + k.coerceIn(0, span - 1) * step]
+            r += color shr 16 and 255
+            g += color shr 8 and 255
+            b += color and 255
+        }
+        for (i in 0 until span) {
+            output[start + i * step] = 0xFF000000.toInt() or (((r + half) / count) shl 16) or
+                (((g + half) / count) shl 8) or ((b + half) / count)
+            val remove = input[start + (i - radius).coerceIn(0, span - 1) * step]
+            val add = input[start + (i + radius + 1).coerceIn(0, span - 1) * step]
+            r += (add shr 16 and 255) - (remove shr 16 and 255)
+            g += (add shr 8 and 255) - (remove shr 8 and 255)
+            b += (add and 255) - (remove and 255)
+        }
+    }
+}
+
+internal fun tintWallpaperPixels(pixels: IntArray, brightness: Float, tint: Float, dark: Boolean) {
+    val base = if (dark) 0xFF10192D.toInt() else 0xFFF8FBFF.toInt()
+    val alpha = tint.coerceAtLeast(if (dark) .60f else .48f)
+    val weight = brightness * (1f - alpha)
+    val tableR = IntArray(256) { (it * weight + (base shr 16 and 255) * alpha).roundToInt().coerceIn(0, 255) }
+    val tableG = IntArray(256) { (it * weight + (base shr 8 and 255) * alpha).roundToInt().coerceIn(0, 255) }
+    val tableB = IntArray(256) { (it * weight + (base and 255) * alpha).roundToInt().coerceIn(0, 255) }
+    for (i in pixels.indices) {
+        val p = pixels[i]
+        pixels[i] = 0xFF000000.toInt() or (tableR[p shr 16 and 255] shl 16) or
+            (tableG[p shr 8 and 255] shl 8) or tableB[p and 255]
+    }
+}
+
 @Composable
 internal fun QBackdrop(modifier: Modifier = Modifier) {
     val state = LocalQWallpaper.current
@@ -98,40 +232,57 @@ internal fun QBackdrop(modifier: Modifier = Modifier) {
             val offset = position.positionInWindow()
             state?.origin = IntOffset(offset.x.roundToInt(), offset.y.roundToInt())
         }) {
-        if (state?.image != null) {
-            WallpaperImage(state, Modifier.fillMaxSize().blur(state.blur.dp), IntOffset.Zero)
-            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 1f - state.brightness)))
-            Box(Modifier.fillMaxSize().background((if (dark) Color(0xFF10192D) else Color(0xFFF8FBFF)).copy(alpha = state.tint.coerceAtLeast(if (dark) .60f else .48f))))
+        val bitmap = state?.fluidImage
+        if (bitmap != null) {
+            val image = remember(bitmap) { bitmap.asImageBitmap() }
+            Canvas(Modifier.fillMaxSize()) {
+                drawImage(image, dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()))
+            }
         }
     }
 }
 
 @Composable
-private fun WallpaperImage(state: QWallpaperState, modifier: Modifier, offset: IntOffset) {
-    val bitmap = state.image ?: return
-    val image = remember(bitmap) { bitmap.asImageBitmap() }
-    Canvas(modifier) {
-        val width = state.bounds.width.takeIf { it > 0 }?.toFloat() ?: size.width
-        val height = state.bounds.height.takeIf { it > 0 }?.toFloat() ?: size.height
-        val scale = maxOf(width / image.width, height / image.height)
-        val w = (image.width * scale).roundToInt().coerceAtLeast(1)
-        val h = (image.height * scale).roundToInt().coerceAtLeast(1)
-        drawImage(image, dstOffset = IntOffset(((width - w) / 2).roundToInt() - offset.x,
-            ((height - h) / 2).roundToInt() - offset.y), dstSize = IntSize(w, h))
-    }
+internal fun QNavBackdrop(modifier: Modifier) {
+    QNavWallpaperSample(modifier, lens = null)
 }
 
 @Composable
-internal fun QNavBackdrop(modifier: Modifier) {
+internal fun QNavLensBackdrop(modifier: Modifier, lens: () -> Rect) {
+    QNavWallpaperSample(modifier, lens)
+}
+
+@Composable
+private fun QNavWallpaperSample(modifier: Modifier, lens: (() -> Rect)?) {
     val state = LocalQWallpaper.current ?: return
+    val bitmap = state.fluidImage ?: return
     if (state.image == null) return
-    var position by remember { mutableStateOf(IntOffset.Zero) }
-    Box(modifier.onGloballyPositioned { coordinates ->
+    val image = remember(bitmap) { bitmap.asImageBitmap() }
+    var position by remember { mutableStateOf<IntOffset?>(null) }
+    val clip = remember { Path() }
+    Canvas(modifier.clipToBounds().onGloballyPositioned { coordinates ->
         val point = coordinates.positionInWindow()
         position = IntOffset(point.x.roundToInt(), point.y.roundToInt())
     }) {
-        WallpaperImage(state, Modifier.fillMaxSize().blur(18.dp), position - state.origin)
-        Box(Modifier.fillMaxSize().background((if (isAppDark()) Color(0xFF111B32) else Color.White).copy(alpha = .65f)))
+        val point = position ?: return@Canvas
+        val bounds = state.bounds
+        if (bounds.width <= 0 || bounds.height <= 0) return@Canvas
+        val offset = state.origin - point
+        if (lens == null) {
+            drawImage(image, dstOffset = offset, dstSize = bounds)
+        } else {
+            val rect = lens()
+            if (rect.width <= 0f || rect.height <= 0f) return@Canvas
+            val radius = minOf(rect.width, rect.height) * .5f
+            clip.reset()
+            clip.addRoundRect(RoundRect(rect, CornerRadius(radius)))
+            clipPath(clip) {
+                // Slight displacement in an otherwise identical sample; the image stays cached.
+                scale(1.025f, 1.025f, pivot = rect.center) {
+                    drawImage(image, dstOffset = offset, dstSize = bounds)
+                }
+            }
+        }
     }
 }
 

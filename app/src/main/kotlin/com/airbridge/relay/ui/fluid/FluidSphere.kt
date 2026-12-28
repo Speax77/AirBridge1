@@ -17,8 +17,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -40,11 +46,14 @@ fun FluidSphere(
     modifier: Modifier = Modifier,
     messageId: Long = 0L,
     active: Boolean = true,
-    background: Bitmap? = null
+    background: Bitmap? = null,
+    backdropOrigin: IntOffset? = null,
+    backdropBounds: IntSize? = null
 ) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var resumed by remember(lifecycle) { mutableStateOf(lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) }
     var ready by remember { mutableStateOf(false) }
+    val texture = remember { arrayOfNulls<FluidTexture>(1) }
     val light = MaterialTheme.colorScheme.background.luminance() > .5f
     DisposableEffect(lifecycle) {
         val observer = LifecycleEventObserver { _, _ ->
@@ -56,29 +65,50 @@ fun FluidSphere(
     val running = active && resumed && status != FluidStatus.OFF
     androidx.compose.foundation.layout.Box(modifier) {
         if (!ready || !running) {
+            // Match the GL liquid's resting shape and fill on unsupported devices
+            // and during the asynchronous EGL restart, without a wallpaper copy.
             Canvas(Modifier.matchParentSize()) {
-                val r = size.minDimension * .405f
-                drawCircle(
-                    Brush.radialGradient(
-                        listOf(status.tint.copy(alpha = .64f), status.tint.copy(alpha = .34f),
-                            status.tint.copy(alpha = .62f)), center - Offset(r * .3f, r * .36f), r * 1.5f
-                    ), r
-                )
-                drawCircle(
-                    Brush.linearGradient(listOf(Color.White.copy(alpha = .82f),
-                        status.tint.copy(alpha = .24f), Color.White.copy(alpha = .36f))),
-                    r * .985f, style = Stroke(max(1f, r * .014f))
-                )
-                drawCircle(
-                    Brush.radialGradient(listOf(Color.White.copy(alpha = .57f), Color.Transparent),
-                        center - Offset(r * .39f, r * .46f), r * .5f), r
-                )
+                val r = size.minDimension * .418f
+                val cx = center.x
+                val cy = center.y
+                val shell = Path().apply {
+                    moveTo(cx - r * 1.03f, cy + r * .06f)
+                    cubicTo(cx - r * 1.10f, cy - r * .53f, cx - r * .44f, cy - r * 1.01f, cx + r * .06f, cy - r * .94f)
+                    cubicTo(cx + r * .60f, cy - r * .99f, cx + r * 1.04f, cy - r * .42f, cx + r * 1.01f, cy + r * .03f)
+                    cubicTo(cx + r * 1.00f, cy + r * .63f, cx + r * .44f, cy + r * .90f, cx - r * .07f, cy + r * .90f)
+                    cubicTo(cx - r * .60f, cy + r * .96f, cx - r * 1.02f, cy + r * .66f, cx - r * 1.03f, cy + r * .06f)
+                    close()
+                }
+                val surfaceY = cy - r * .085f
+                val pool = Path().apply {
+                    moveTo(cx - r * 1.15f, surfaceY - r * .02f)
+                    cubicTo(cx - r * .50f, surfaceY + r * .01f, cx + r * .47f, surfaceY - r * .015f, cx + r * 1.15f, surfaceY - r * .02f)
+                    lineTo(cx + r * 1.15f, cy + r * 1.1f)
+                    lineTo(cx - r * 1.15f, cy + r * 1.1f)
+                    close()
+                }
+                drawPath(shell, status.tint.copy(alpha = .12f))
+                clipPath(shell) {
+                    drawPath(pool, Brush.verticalGradient(listOf(
+                        status.tint.copy(alpha = .50f), status.tint.copy(alpha = .64f)
+                    ), startY = surfaceY, endY = cy + r))
+                    drawLine(Color.White.copy(alpha = .54f),
+                        Offset(cx - r * 1.08f, surfaceY), Offset(cx + r * 1.08f, surfaceY),
+                        strokeWidth = max(1f, r * .012f))
+                }
+                drawPath(shell, Brush.linearGradient(
+                    listOf(Color.White.copy(alpha = .56f), status.tint.copy(alpha = .13f), status.tint.copy(alpha = .39f)),
+                    start = Offset(cx - r, cy - r), end = Offset(cx + r, cy + r)
+                ), style = Stroke(max(1f, r * .013f)))
             }
         }
         AndroidView(
-            factory = { context -> FluidTexture(context) { ready = it } },
-            modifier = Modifier.matchParentSize(),
-            update = { it.configure(status, light, messageId, background, running) }
+            factory = { context -> FluidTexture(context) { ready = it }.also { texture[0] = it } },
+            modifier = Modifier.matchParentSize().onGloballyPositioned {
+                val position = it.positionInWindow()
+                texture[0]?.updatePosition(position.x, position.y, it.size.width, it.size.height)
+            },
+            update = { it.configure(status, light, messageId, background, running, backdropOrigin, backdropBounds) }
         )
     }
 }
@@ -113,13 +143,18 @@ private class FluidTexture(context: Context, private val onReady: (Boolean) -> U
     private var frameReady = false
     private val location = IntArray(2)
     private val rootLocation = IntArray(2)
+    private var hostOrigin: IntOffset? = null
+    private var hostBounds: IntSize? = null
 
     init {
         isOpaque = false
         surfaceTextureListener = this
     }
 
-    fun configure(status: FluidStatus, light: Boolean, messageId: Long, background: Bitmap?, active: Boolean) {
+    fun configure(status: FluidStatus, light: Boolean, messageId: Long, background: Bitmap?, active: Boolean,
+        backdropOrigin: IntOffset?, backdropBounds: IntSize?) {
+        hostOrigin = backdropOrigin
+        hostBounds = backdropBounds
         scene = scene.copy(status = status, light = light, messageId = messageId, background = background)
         if (!active && running) {
             touch = touch.copy(down = false, dx = 0f, dy = 0f)
@@ -137,10 +172,19 @@ private class FluidTexture(context: Context, private val onReady: (Boolean) -> U
     private fun publishScene() {
         getLocationInWindow(location)
         rootView.getLocationInWindow(rootLocation)
+        updatePosition(location[0].toFloat(), location[1].toFloat(), width, height)
+    }
+
+    fun updatePosition(x: Float, y: Float, w: Int, h: Int) {
+        rootView.getLocationInWindow(rootLocation)
+        val bounds = hostBounds?.takeIf { it.width > 0 && it.height > 0 }
+        val origin = hostOrigin.takeIf { bounds != null }
         scene = scene.copy(
-            left = (location[0] - rootLocation[0]).toFloat(), top = (location[1] - rootLocation[1]).toFloat(),
-            width = max(width, 1).toFloat(), height = max(height, 1).toFloat(),
-            screenWidth = max(rootView.width, 1).toFloat(), screenHeight = max(rootView.height, 1).toFloat()
+            left = x - (origin?.x ?: rootLocation[0]),
+            top = y - (origin?.y ?: rootLocation[1]),
+            width = max(w, 1).toFloat(), height = max(h, 1).toFloat(),
+            screenWidth = max(bounds?.width ?: rootView.width, 1).toFloat(),
+            screenHeight = max(bounds?.height ?: rootView.height, 1).toFloat()
         )
         worker?.scene = scene
     }

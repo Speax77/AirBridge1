@@ -10,11 +10,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.outlined.*
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.RestartAlt
-import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -29,10 +25,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.airbridge.relay.BuildConfig
@@ -48,7 +41,6 @@ fun SettingsScreen(
     onOpenWallpaper: () -> Unit = {}
 ) {
     val context = LocalContext.current
-    val uriHandler = LocalUriHandler.current
     val themeMode = remember(revision) { AppGraph.settings.themeMode }
     val hideFromRecents = remember(revision) { AppGraph.settings.hideFromRecents }
     var showReset by rememberSaveable { mutableStateOf(false) }
@@ -89,25 +81,8 @@ fun SettingsScreen(
             Spacer(Modifier.height(22.dp))
         }
         item {
-            SectionCaption("关于 Q")
-            Spacer(Modifier.height(8.dp))
-            GlassCard(padding = PaddingValues(horizontal = 16.dp, vertical = 14.dp)) {
-                InfoRow("当前版本", "v${BuildConfig.VERSION_NAME}（${BuildConfig.VERSION_CODE}）")
-                InfoRow("包名", BuildConfig.APPLICATION_ID)
-                InfoRow("原项目", "AirBridge / mixsad")
-                LinkRow(Icons.Rounded.Code, "Q 源码仓库", "https://github.com/Speax77/AirBridge1", uriHandler)
-                Hairline(start = 32.dp)
-                LinkRow(Icons.Rounded.Code, "原项目源码", "https://github.com/mixsad/AirBridge", uriHandler)
-                Hairline(start = 32.dp)
-                LinkRow(Icons.Rounded.Shield, "PolyForm Noncommercial 1.0.0", "https://polyformproject.org/licenses/noncommercial/1.0.0/", uriHandler)
-                PrivacyLine("仅限非商业用途，保留原作者版权与许可。")
-                PrivacyLine("不埋点、不收集账号，消息只发往你自己配置的推送通道。")
-                PrivacyLine("接收端只订阅你填写的 ntfy 主题。")
-                PrivacyLine("本机发送记录与接收记录 30 天后自动清理。")
-            }
-            Spacer(Modifier.height(24.dp))
             Text(
-                "Q v${BuildConfig.VERSION_NAME}",
+                "v${BuildConfig.VERSION_NAME}",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
@@ -263,60 +238,4 @@ internal fun SubpageHeader(title: String, onBack: () -> Unit) {
 @Composable
 private fun ThemeSegment(current: ThemeMode, onSelect: (ThemeMode) -> Unit) {
     Segment(listOf("跟随系统", "浅色", "深色"), current.ordinal) { onSelect(ThemeMode.entries[it]) }
-}
-
-@Composable
-private fun InfoRow(label: String, value: String) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(vertical = 5.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(
-            label,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Spacer(Modifier.weight(1f))
-        Text(value, style = MaterialTheme.typography.bodyMedium)
-    }
-}
-
-@Composable
-private fun LinkRow(icon: ImageVector, label: String, url: String, uriHandler: UriHandler) {
-    SurfaceRow(onClick = { uriHandler.openUri(url) }) {
-        Icon(icon, contentDescription = null, tint = accentColor(), modifier = Modifier.size(19.dp))
-        Spacer(Modifier.width(13.dp))
-        Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-        Icon(
-            Icons.Rounded.ChevronRight,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-            modifier = Modifier.size(18.dp)
-        )
-    }
-}
-
-@Composable
-private fun PrivacyLine(text: String) {
-    Row(
-        Modifier.padding(vertical = 3.dp),
-        verticalAlignment = Alignment.Top
-    ) {
-        Icon(
-            Icons.Rounded.CheckCircle,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.7f),
-            modifier = Modifier
-                .padding(top = 2.dp)
-                .size(13.dp)
-        )
-        Spacer(Modifier.width(8.dp))
-        Text(
-            text,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-    }
 }

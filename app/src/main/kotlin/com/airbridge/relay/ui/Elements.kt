@@ -43,10 +43,8 @@ fun Segment(labels: List<String>, index: Int, onSelect: (Int) -> Unit) {
 @Composable
 fun AppHeader(role: String, settings: () -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Wordmark()
+        Text(role, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
         Spacer(Modifier.weight(1f))
-        Text(role, style = MaterialTheme.typography.labelMedium, color = mutedTextColor())
-        Spacer(Modifier.width(5.dp))
         Box(Modifier.size(48.dp).pressFade(onClick = settings), contentAlignment = Alignment.CenterEnd) {
             Icon(Icons.Outlined.Settings, "设置", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(24.dp))
         }

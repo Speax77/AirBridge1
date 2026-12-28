@@ -62,7 +62,6 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -288,7 +287,9 @@ fun ReceiverScreen(
                     modifier = Modifier.size(172.dp),
                     messageId = loadedMessages?.let { it.firstOrNull()?.id ?: 0L } ?: -1L,
                     active = active,
-                    background = LocalQWallpaper.current?.image
+                    background = LocalQWallpaper.current?.fluidImage,
+                    backdropOrigin = LocalQWallpaper.current?.origin,
+                    backdropBounds = LocalQWallpaper.current?.bounds
                 )
             }
             Spacer(Modifier.height(10.dp))
@@ -297,19 +298,21 @@ fun ReceiverScreen(
                 Spacer(Modifier.width(13.dp))
                 Column(Modifier.weight(1f)) {
                     Text(statusTitle(config, state), style = MaterialTheme.typography.headlineSmall)
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        when {
-                            !config.enabled -> "订阅 ntfy 主题，把转来的消息弹成本地通知"
-                            config.topic.isBlank() -> "请先填写 Topic"
-                            failure != null -> "连接失败：$failure"
-                            else -> config.server.removePrefix("https://")
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    val detail = when {
+                        config.topic.isBlank() -> "请先填写 Topic"
+                        failure != null -> "连接失败：$failure"
+                        else -> null
+                    }
+                    if (detail != null) {
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            detail,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
                 Spacer(Modifier.width(8.dp))
                 GlassSwitch(
@@ -478,13 +481,6 @@ fun ReceiverScreen(
                     Text(
                         "还没有收到消息",
                         style = MaterialTheme.typography.titleSmall
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        "在另一台手机上发一条测试推送试试。",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center
                     )
                 }
             }

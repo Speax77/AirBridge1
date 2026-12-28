@@ -4,9 +4,11 @@ import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.MutatePriority
 import androidx.compose.foundation.gestures.FlingBehavior
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.ScrollScope
+import androidx.compose.foundation.gestures.ScrollableState
 import androidx.compose.foundation.gestures.scrollable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -15,22 +17,17 @@ import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
-import androidx.compose.runtime.compositionLocalOf
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.SaveableStateHolder
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusTarget
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -44,21 +41,16 @@ import kotlin.math.floor
 private const val SnapThreshold = .35f
 private val TabSpring = spring<Float>(dampingRatio = 1f, stiffness = 480f)
 
-/** 导航栏、内容和粒子共用同一个位置。索引始终来自当前角色实际显示的标签。 */
+/** 导航和页面共用同一个位置，拖动时没有两套独立插值。 */
 @Stable
 internal class TabPager<T : Any>(
     val tabs: List<T>,
     val state: PagerState,
     private val scope: CoroutineScope
 ) {
-    private var jumpPosition by mutableFloatStateOf(Float.NaN)
-    var jumpOffset by mutableFloatStateOf(0f)
-        private set
-
     val selected: T get() = tabs[state.currentPage]
     val settled: T get() = tabs[state.settledPage]
-    val position: Float get() =
-        if (jumpPosition.isNaN()) state.currentPage + state.currentPageOffsetFraction else jumpPosition
+    val position: Float get() = state.currentPage + state.currentPageOffsetFraction
 
     fun select(tab: T) {
         val index = tabs.indexOf(tab)
@@ -67,28 +59,24 @@ internal class TabPager<T : Any>(
             if (abs(index - state.currentPage) <= 1) {
                 state.animateScrollToPage(index, animationSpec = TabSpring)
             } else {
-                jumpTo(index)
+                slideTo(index)
             }
         }
     }
 
-    // 点跨页标签时只在两端做短距离淡入淡出，指示器连续移动。
-    // 使用 Pager 的滚动互斥，手指接管或收到深链时会取消本次动画。
     @OptIn(ExperimentalFoundationApi::class)
-    private suspend fun jumpTo(index: Int) = with(state) {
+    private suspend fun slideTo(index: Int) = with(state) {
+        val width = layoutInfo.pageSize
+        if (width <= 0) {
+            requestScrollToPage(index)
+            return@with
+        }
         scroll {
-            val from = currentPage + currentPageOffsetFraction
-            val direction = if (index > from) 1f else -1f
+            val distance = (index - (currentPage + currentPageOffsetFraction)) * width
             updateTargetPage(index)
-            try {
-                animate(0f, 1f, animationSpec = tween(260)) { t, _ ->
-                    if (t >= .5f && currentPage != index) updateCurrentPage(index)
-                    jumpPosition = from + (index - from) * t
-                    jumpOffset = direction * if (t < .5f) -2f * t else 2f * (1f - t)
-                }
-            } finally {
-                jumpPosition = Float.NaN
-                jumpOffset = 0f
+            var consumed = 0f
+            animate(0f, distance, animationSpec = tween((240 + abs(distance / width) * 38).toInt())) { value, _ ->
+                consumed += scrollBy(value - consumed)
             }
         }
     }
@@ -125,10 +113,14 @@ internal fun snapTab(position: Float, forward: Boolean, velocityDp: Float, lastI
     return target.toInt().coerceIn(0, lastIndex)
 }
 
-private class BarFling(private val state: PagerState, private val density: Float) : FlingBehavior {
+private class BarFling(
+    private val state: PagerState,
+    private val density: Float,
+    private val widthProvider: () -> Float
+) : FlingBehavior {
     override suspend fun ScrollScope.performFling(initialVelocity: Float): Float {
-        val width = state.layoutInfo.pageSize
-        if (width <= 0) return initialVelocity
+        val width = widthProvider()
+        if (width <= 0f) return initialVelocity
         val position = state.currentPage + state.currentPageOffsetFraction
         val target = snapTab(position, state.lastScrolledForward, initialVelocity / density, state.pageCount - 1)
         val distance = (target - position) * width
@@ -149,11 +141,52 @@ internal fun Modifier.tabSwipe(pager: TabPager<*>?): Modifier {
         state = pager.state,
         orientation = Orientation.Horizontal,
         reverseDirection = LocalLayoutDirection.current == LayoutDirection.Ltr,
-        flingBehavior = remember(pager, density) { BarFling(pager.state, density) }
+        flingBehavior = remember(pager, density) { BarFling(pager.state, density) { pager.state.layoutInfo.pageSize.toFloat() } }
     )
 }
 
-internal val LocalPageVisibility = compositionLocalOf<() -> Float> { { 1f } }
+internal fun barScrollRatio(pageWidth: Float, slotWidth: Float): Float =
+    if (pageWidth > 0f && slotWidth > 0f) pageWidth / slotWidth else 1f
+
+// ScrollableState 保留 Pager 的互斥和滚动取消，导航栏像素换算成一页的实际距离。
+private class LensScrollState(
+    private val pager: PagerState,
+    private val slotWidth: () -> Float
+) : ScrollableState by pager {
+    private fun ratio() = barScrollRatio(pager.layoutInfo.pageSize.toFloat(), slotWidth())
+
+    override suspend fun scroll(scrollPriority: MutatePriority, block: suspend ScrollScope.() -> Unit) {
+        pager.scroll(scrollPriority) {
+            val pageScope = this
+            val scale = ratio()
+            block(object : ScrollScope {
+                override fun scrollBy(pixels: Float): Float = pageScope.scrollBy(pixels * scale) / scale
+            })
+        }
+    }
+
+    override fun dispatchRawDelta(delta: Float): Float {
+        val scale = ratio()
+        return pager.dispatchRawDelta(delta * scale) / scale
+    }
+}
+
+@Composable
+internal fun Modifier.lensSwipe(pager: TabPager<*>, slotWidth: Float): Modifier {
+    val density = LocalDensity.current.density
+    val currentWidth = rememberUpdatedState(slotWidth)
+    val scroll = remember(pager) { LensScrollState(pager.state) { currentWidth.value } }
+    val fling = remember(pager, density) {
+        BarFling(pager.state, density) { currentWidth.value }
+    }
+    return scrollable(
+        state = scroll,
+        orientation = Orientation.Horizontal,
+        reverseDirection = LocalLayoutDirection.current == LayoutDirection.Rtl,
+        flingBehavior = fling,
+        enabled = slotWidth > 0f
+    )
+}
 
 @Composable
 internal fun <T : Any> TabPages(
@@ -164,7 +197,6 @@ internal fun <T : Any> TabPages(
 ) {
     val pagerFocus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
-    val direction = if (LocalLayoutDirection.current == LayoutDirection.Ltr) 1f else -1f
     val state = pager.state
     // 旧系统的 clearFocus 可能把焦点还给第一个输入框，键盘随即把原页拉回。
     // 让可见的分页容器接住焦点，不在拖动中反复唤起输入法。
@@ -181,19 +213,8 @@ internal fun <T : Any> TabPages(
         flingBehavior = tabFling(state)
     ) { index ->
         val tab = pager.tabs[index]
-        val visibility = remember(state, index) {
-            { (1f - abs(state.currentPage - index + state.currentPageOffsetFraction)).coerceIn(0f, 1f) }
-        }
-        CompositionLocalProvider(LocalPageVisibility provides visibility) {
-            Box(Modifier.fillMaxSize().graphicsLayer {
-                val distance = 1f - visibility()
-                scaleX = 1f - .035f * distance
-                scaleY = scaleX
-                translationX = direction * size.width * .065f * pager.jumpOffset
-                alpha = (1f - .36f * distance) * (1f - abs(pager.jumpOffset))
-            }) {
-                saved.SaveableStateProvider("${pager.tabs.size}-$tab") { content(tab) }
-            }
+        Box(Modifier.fillMaxSize()) {
+            saved.SaveableStateProvider("${pager.tabs.size}-$tab") { content(tab) }
         }
     }
 }

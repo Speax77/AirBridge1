@@ -64,7 +64,6 @@ import com.airbridge.relay.core.AppGraph
 import com.airbridge.relay.core.MessageQueue
 import com.airbridge.relay.data.AppDatabase
 import com.airbridge.relay.i18n.AppLanguage
-import com.airbridge.relay.send.SenderRegistry
 import com.airbridge.relay.service.RelayService
 import com.airbridge.relay.util.DeviceOem
 import com.airbridge.relay.util.Perms
@@ -120,7 +119,6 @@ fun HomeScreen(
     val callForward = remember(revision) { AppGraph.settings.callForward }
     val callForwardActive = remember(revision) { AppGraph.settings.callForwardActive }
     val callOptions = remember(revision) { AppGraph.settings.callDetailOptions }
-    val channels = remember(revision) { SenderRegistry.enabled(AppGraph.settings) }
     val pending by remember { AppDatabase.get(context).messageDao().pendingCount() }
         .collectAsStateWithLifecycle(initialValue = 0)
 
@@ -141,7 +139,7 @@ fun HomeScreen(
         !serviceRunning || !state.channelReady || recent?.firstOrNull()?.status == MessageEntity.STATUS_FAILED -> FluidStatus.ERROR
         else -> FluidStatus.NORMAL
     }
-    val wallpaper = LocalQWallpaper.current?.image
+    val wallpaper = LocalQWallpaper.current
 
     // 权限弹窗的按钮在屏幕底部，弹窗切换的空隙里连点会落到下面的按钮上，
     // 所以请求进行中和刚结束的一小段时间不响应。
@@ -205,7 +203,15 @@ fun HomeScreen(
     ) {
         item {
             Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                FluidSphere(status = fluidStatus, modifier = Modifier.size(224.dp), messageId = recent?.let { it.firstOrNull()?.id ?: 0L } ?: -1L, active = active, background = wallpaper)
+                FluidSphere(
+                    status = fluidStatus,
+                    modifier = Modifier.size(224.dp),
+                    messageId = recent?.let { it.firstOrNull()?.id ?: 0L } ?: -1L,
+                    active = active,
+                    background = wallpaper?.fluidImage,
+                    backdropOrigin = wallpaper?.origin,
+                    backdropBounds = wallpaper?.bounds
+                )
                 Spacer(Modifier.height(12.dp))
                 AnimatedContent(targetState = heading, transitionSpec = {
                     (fadeIn(tween(170, 70)) + slideInVertically(tween(250)) { it / 4 }) togetherWith
@@ -213,24 +219,28 @@ fun HomeScreen(
                 }, label = "status") { value ->
                     Text(value, style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
                 }
-                Row(Modifier.pressFade { onNavigate(if (pending > 0 && state.channelReady) Tab.LOGS else Tab.CHANNELS) }
-                    .padding(vertical = 10.dp, horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    val tone = if (state.channelReady && pending == 0) mutedTextColor() else accentColor()
-                    Text(when {
-                        !state.channelReady -> "还没有推送通道"
-                        pending > 0 -> "待发送 $pending"
-                        else -> channels.take(2).joinToString("  ·  ") { AppLanguage.translate(it.displayName) } +
-                            if (channels.size > 2) "  +${channels.size-2}" else ""
-                    }, color = tone, style = MaterialTheme.typography.bodyMedium)
-                    Spacer(Modifier.width(4.dp))
-                    Icon(Icons.Rounded.ChevronRight, null, tint = tone, modifier = Modifier.size(17.dp))
+                if (!state.channelReady) {
+                    Row(
+                        Modifier.pressFade { onNavigate(Tab.CHANNELS) }
+                            .padding(vertical = 8.dp, horizontal = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("配置推送通道", color = accentColor(), style = MaterialTheme.typography.bodyMedium)
+                        Spacer(Modifier.width(4.dp))
+                        Icon(Icons.Rounded.ChevronRight, null, tint = accentColor(), modifier = Modifier.size(17.dp))
+                    }
+                } else {
+                    Spacer(Modifier.height(8.dp))
                 }
                 Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(sentToday.toString(), style = MaterialTheme.typography.titleLarge)
                         Text("今日转发", style = MaterialTheme.typography.labelSmall, color = mutedTextColor())
                     }
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Column(
+                        modifier = Modifier.pressFade { onNavigate(Tab.LOGS) }.padding(horizontal = 8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
                         Text(pending.toString(), style = MaterialTheme.typography.titleLarge)
                         Text("待发送", style = MaterialTheme.typography.labelSmall, color = mutedTextColor())
                     }

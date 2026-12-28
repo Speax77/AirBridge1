@@ -16,7 +16,6 @@ import com.airbridge.relay.R
 import java.nio.ByteBuffer
 import kotlin.math.abs
 import kotlin.math.exp
-import kotlin.math.max
 import kotlin.math.min
 
 private class Program(vertex: String, fragment: String) {
@@ -62,6 +61,7 @@ private class Program(vertex: String, fragment: String) {
     private fun location(name: String) = uniforms.getOrPut(name) { glGetUniformLocation(id, name) }
     fun use() = glUseProgram(id)
     fun f(name: String, value: Float) = glUniform1f(location(name), value)
+    fun floats(name: String, values: FloatArray) = glUniform1fv(location(name), values.size, values, 0)
     fun v2(name: String, x: Float, y: Float) = glUniform2f(location(name), x, y)
     fun v3(name: String, x: Float, y: Float, z: Float) = glUniform3f(location(name), x, y, z)
     fun v4(name: String, x: Float, y: Float, z: Float, w: Float) = glUniform4f(location(name), x, y, z, w)
@@ -153,7 +153,8 @@ internal class FluidRenderer(
     private var dragX = 0f
     private var dragY = 0f
     private var previousTouch = FluidTouch()
-    val isAnimating get() = pulse < 1f || pressureShape > .02f || abs(stretchX) + abs(stretchY) > .02f
+    private val liquid = LiquidSurface()
+    val isAnimating get() = pulse < 1f || pressureShape > .02f || abs(stretchX) + abs(stretchY) > .02f || liquid.moving
 
     init {
         try {
@@ -282,18 +283,18 @@ internal class FluidRenderer(
         if (b == null) {
             glass.v4("uWallpaperMap", 0f, 0f, 1f, 1f)
         } else {
-            val scale = max(scene.screenWidth / b.width, scene.screenHeight / b.height)
-            val fullW = b.width * scale
-            val fullH = b.height * scale
+            // This is the shared, fitted backdrop cached by QWallpaperHost.
             glass.v4("uWallpaperMap",
-                (scene.left + (fullW - scene.screenWidth) * .5f) / fullW,
-                (scene.top + (fullH - scene.screenHeight) * .5f) / fullH,
-                scene.width / fullW, scene.height / fullH)
+                scene.left / scene.screenWidth, scene.top / scene.screenHeight,
+                scene.width / scene.screenWidth, scene.height / scene.screenHeight)
         }
     }
 
     fun render(scene: FluidScene, input: FluidTouch, dt: Float) {
-        if (initializedMessage && scene.messageId > lastMessage) pulse = 0f
+        if (initializedMessage && scene.messageId > lastMessage) {
+            pulse = 0f
+            liquid.disturb(.5f, 1.10f)
+        }
         if (scene.messageId >= 0L) {
             lastMessage = scene.messageId
             initializedMessage = true
@@ -305,6 +306,11 @@ internal class FluidRenderer(
         if (previousTouch != input) {
             dragX = (input.dx * 13f).coerceIn(-1f, 1f)
             dragY = (input.dy * 13f).coerceIn(-1f, 1f)
+            if (input.down) {
+                val contact = (input.x - .5f) / .835f + .5f
+                val force = if (!previousTouch.down) .45f else (input.dy * 4f).coerceIn(-.55f, .55f)
+                if (abs(force) > .01f) liquid.disturb(contact, force)
+            }
             previousTouch = input
         }
         val dragDecay = exp(-dt * 12f)
@@ -312,6 +318,7 @@ internal class FluidRenderer(
         dragY *= dragDecay
         stretchX += (dragX - stretchX) * settle
         stretchY += (dragY - stretchY) * settle
+        liquid.advance(dt, dragX, scene.status.energy, clock)
 
         // High-refresh devices render the glass between fixed fluid steps.
         simulationDebt += dt
@@ -345,6 +352,8 @@ internal class FluidRenderer(
         glass.f("uPulse", pulse)
         glass.f("uShape", pressureShape)
         glass.f("uLight", if (scene.light) 1f else 0f)
+        glass.f("uLevel", LiquidSurface.LEVEL)
+        glass.floats("uSurface[0]", liquid.heights)
         glass.v4("uTouch", input.x, input.y, if (input.down) 1f else 0f, 0f)
         glass.v2("uStretch", stretchX, stretchY)
         glDrawArrays(GL_TRIANGLES, 0, 3)

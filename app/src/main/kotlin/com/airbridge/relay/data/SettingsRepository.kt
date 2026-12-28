@@ -176,7 +176,7 @@ class SettingsRepository(context: Context) {
         get() = prefs.getBoolean(KEY_MINIMAL_MODE, false)
         set(enabled) { prefs.edit().putBoolean(KEY_MINIMAL_MODE, enabled).apply() }
 
-    var themeMode: ThemeMode = read(KEY_THEME_MODE, ThemeMode.DARK)
+    var themeMode: ThemeMode = read(KEY_THEME_MODE, ThemeMode.LIGHT)
         private set
 
     /** 界面语言：zh / en / ja / ko / es / fr / de / ru / pt，由 AppLanguage 负责应用与翻译。 */
@@ -288,7 +288,7 @@ class SettingsRepository(context: Context) {
     }
 
     fun updateThemeMode(mode: ThemeMode) {
-        if (themeMode == mode) return
+        if (themeMode == mode && prefs.contains(KEY_THEME_MODE)) return
         themeMode = mode
         write(KEY_THEME_MODE, mode)
     }
