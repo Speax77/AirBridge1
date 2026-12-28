@@ -365,8 +365,6 @@ internal fun GuideScreen(nav: GuideNavigation, onFinish: () -> Unit) {
             )
         }
     }
-
-
 }
 
 /** 选了接收端后的简短引导：提醒发送端安卓也要选 ntfy 并填同一套服务器和主题。 */
@@ -382,7 +380,7 @@ private fun ReceiverIntroStep() {
         GlassCard(padding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)) {
             GuideStepRow(
                 1,
-                GuideStep("在另一台安卓上打开 AirBridge，首次引导里选择「发送端」。")
+                GuideStep("在另一台安卓上打开 Q，首次引导里选择「发送端」。")
             )
             Spacer(Modifier.height(10.dp))
             Hairline()
@@ -416,7 +414,6 @@ internal fun GuideHeader(nav: GuideNavigation) {
             Text("0${index+1}   /   0$total", style = MaterialTheme.typography.labelMedium, color = mutedTextColor())
         }
         Spacer(Modifier.weight(1f))
-
     }
 }
 
@@ -770,7 +767,7 @@ private fun ActionRow(
 
 @Composable
 private fun ChannelStep(receiverPlatform: ReceiverPlatform?, onTestResult: (Boolean?) -> Unit) {
-    // 接收端是安卓时直接用 AirBridge 自带的 ntfy 接收，不再引导去 App Store 装 Bark
+    // 接收端是安卓时直接用 Q 自带的 ntfy 接收，不再引导去 App Store 装 Bark
     if (receiverPlatform == ReceiverPlatform.ANDROID) {
         NtfyChannelStep(onTestResult)
     } else {
@@ -936,7 +933,7 @@ private fun NtfyChannelStep(onTestResult: (Boolean?) -> Unit) {
     var message by remember { mutableStateOf<String?>(null) }
     val guide = remember {
         listOf(
-            GuideStep("在另一台安卓上打开 AirBridge，首次引导里选择「接收端」。"),
+            GuideStep("在另一台安卓上打开 Q，首次引导里选择「接收端」。"),
             GuideStep("接收端在「接收」页填同一个服务器和主题，打开接收模式；发送端就在这里填同一套。"),
             GuideStep("主题名相当于密码，起一个别人猜不到的，比如 my-airbridge-7x9k2。")
         )

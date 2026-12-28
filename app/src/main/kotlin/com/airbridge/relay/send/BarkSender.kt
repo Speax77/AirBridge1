@@ -314,7 +314,7 @@ class BarkSender : Sender {
         private fun safeTitle(raw: String): String {
             val text = raw.trim()
             return if (text.isEmpty() || text.equals("title", ignoreCase = true) || text.equals("body", ignoreCase = true)) {
-                "AirBridge"
+                "Q"
             } else {
                 text
             }
