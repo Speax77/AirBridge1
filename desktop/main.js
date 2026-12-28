@@ -24,8 +24,8 @@ const { TransferManager, parseTransferInput } = require('./transfer');
 const APP_NAME = 'Q';
 const APP_ID = 'com.speax77.q.desktop';
 const MAX_HISTORY = 600;
-if (process.env.AIRBRIDGE_DESKTOP_DATA) {
-  app.setPath('userData', process.env.AIRBRIDGE_DESKTOP_DATA);
+if (process.env.Q_DESKTOP_DATA) {
+  app.setPath('userData', process.env.Q_DESKTOP_DATA);
 }
 app.setName(APP_NAME);
 if (process.platform === 'win32') {
