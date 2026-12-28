@@ -79,3 +79,12 @@ Android Debug 输出在 app/build/outputs/apk/debug/。GitHub Actions 仅生成�
 - 液态球：检查可见自由液面、触摸涟漪、左右拖拽液体晃动、暂停/监听/错误颜色；前后台快速切换、离开首页后不留渲染资源。EGL 软件渲染并不等同于手机上的表现。
 - 外观：默认浅色、已有主题选择不被覆盖；桌面自适应/传统图标、首页无 Q 字样、设置精简，保留 APK 中的上游许可。
 - ColorOS：保留前台服务和事件驱动队列；重复启动合并仅用于自动恢复，被系统拒绝仍可在前台重试，用户显式启动不受限制。省电时关闭 Android 35+ 的触摸提帧。上述均为实现和验收要求，尚非真机结果。
+
+### 0.2.0-dev 最终整合验证（2026-12-28）
+
+- [GitHub Actions #6](https://github.com/Speax77/AirBridge1/actions/runs/52326496063) 成功；[完整 APK 和测试报告 ZIP](https://github.com/Speax77/AirBridge1/actions/runs/52326496063/artifacts/18063311527)。
+- 源码：`e09800274d6e104cf68a7d970e6e24d515ff8689`；41 项单元测试，0 失败、0 忽略。
+- ZIP SHA-256：`9a429dcc752071466fb7dce2d1e0000b809b8fb786c747b4ce53526c103732fd`，已核验。
+- APK：21,973,089 字节（20.96 MiB），SHA-256：`1fa3c16f27dd799e792697b1be4fb2dbdc33477e66b6bc7b6c29d2362244f92a`。aapt2 核对包名 com.speax77.q、版本 0.2.0-dev / code 2、应用名 Q、targetSdk 35；apksigner v1/v2 签名验证通过；包内 q-license.txt 与 LICENSE 逐字节一致。
+- 新旧调试证书 SHA-256 不同：0.1.0-dev 为 `15721a99f4b0651390c2da99318c08362bf1b596d70532ad6f99ac236aebd553`，0.2.0-dev 为 `4870fa1ddbd52c025b82862ced75c10cc1a3fb4a5595487a6dc7d2f3ef16d16c`。无法直接覆盖安装；不要在未确认旧数据处理方案时卸载旧版。固定签名与数据迁移方式留待确认。
+- 尚未连接 ColorOS 真机：实际透明效果、手势响应、前后台切换、功耗、帧率及 72 小时监听仍待验收。
