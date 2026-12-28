@@ -15,8 +15,9 @@ import kotlin.coroutines.resume
 class CallForwardWorker(appContext: Context, params: WorkerParameters) : CoroutineWorker(appContext, params) {
 
     override suspend fun doWork(): Result {
-        RelayService.ensureRunning(applicationContext)
         val settings = AppGraph.settings
+        if (!settings.listening || settings.receiverRole || settings.rules.paused) return Result.success()
+        RelayService.ensureRunning(applicationContext)
         val config = settings.callForward
         if (!CallForwardingManager.supportsUssd || !config.scheduleEnabled || config.targetNumber.isBlank()) return Result.success()
 
