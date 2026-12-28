@@ -141,6 +141,8 @@ private class FluidTexture(context: Context, private val onReady: (Boolean) -> U
     private var touch = FluidTouch()
     private var running = false
     private var frameReady = false
+    private var rendered = false
+    private var latched = false
     private val location = IntArray(2)
     private val rootLocation = IntArray(2)
     private var hostOrigin: IntOffset? = null
@@ -160,19 +162,27 @@ private class FluidTexture(context: Context, private val onReady: (Boolean) -> U
             touch = touch.copy(down = false, dx = 0f, dy = 0f)
             worker?.touch = touch
             parent?.requestDisallowInterceptTouchEvent(false)
-            frameReady = false
-            onReady(false)
+            rendered = false
+            latched = false
         }
         running = active
-        alpha = if (!active) 0f else if (frameReady) 1f else .001f
+        updateReady()
         publishScene()
         worker?.setRunning(active)
     }
 
     private fun publishScene() {
         getLocationInWindow(location)
-        rootView.getLocationInWindow(rootLocation)
         updatePosition(location[0].toFloat(), location[1].toFloat(), width, height)
+    }
+
+    private fun updateReady() {
+        val visible = running && rendered && latched
+        alpha = if (!running) 0f else if (visible) 1f else .001f
+        if (frameReady != visible) {
+            frameReady = visible
+            onReady(visible)
+        }
     }
 
     fun updatePosition(x: Float, y: Float, w: Int, h: Int) {
@@ -196,14 +206,17 @@ private class FluidTexture(context: Context, private val onReady: (Boolean) -> U
 
     override fun onSurfaceTextureAvailable(texture: SurfaceTexture, width: Int, height: Int) {
         bufferSize(texture, width, height)
+        rendered = false
+        latched = false
+        updateReady()
         val hz = runCatching { display?.refreshRate ?: 60f }.getOrDefault(60f).coerceIn(30f, 120f)
         lateinit var next: FluidWorker
         next = FluidWorker(context.applicationContext, texture, hz) { ready ->
             post {
                 if (worker === next) {
-                    frameReady = ready && running
-                    alpha = if (!running) 0f else if (frameReady) 1f else .001f
-                    onReady(frameReady)
+                    rendered = ready
+                    if (!ready) latched = false
+                    updateReady()
                 }
             }
         }
@@ -218,9 +231,12 @@ private class FluidTexture(context: Context, private val onReady: (Boolean) -> U
     }
 
     override fun onSurfaceTextureDestroyed(texture: SurfaceTexture): Boolean {
-        frameReady = false
+        rendered = false
+        latched = false
+        touch = FluidTouch()
+        parent?.requestDisallowInterceptTouchEvent(false)
+        updateReady()
         alpha = 0f
-        onReady(false)
         val old = worker
         worker = null
         if (old == null) return true
@@ -229,7 +245,12 @@ private class FluidTexture(context: Context, private val onReady: (Boolean) -> U
         return false
     }
 
-    override fun onSurfaceTextureUpdated(texture: SurfaceTexture) = Unit
+    override fun onSurfaceTextureUpdated(texture: SurfaceTexture) {
+        if (running && !latched) {
+            latched = true
+            updateReady()
+        }
+    }
 
     private fun bufferSize(texture: SurfaceTexture, w: Int, h: Int) {
         val factor = min(1f, 768f / max(max(w, h), 1))

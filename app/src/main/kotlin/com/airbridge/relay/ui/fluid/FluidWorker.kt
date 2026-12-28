@@ -88,6 +88,9 @@ internal class FluidWorker(
                     release()
                 }
             } else if (wantRunning) {
+                // A rapid pause/resume may retain EGL while the UI has hidden its old frame.
+                firstFrame = true
+                lastDraw = 0L
                 choreographer?.removeFrameCallback(frame)
                 choreographer?.postFrameCallback(frame)
             } else {

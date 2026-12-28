@@ -15,6 +15,7 @@ import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import android.os.Build
 import android.os.IBinder
+import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
@@ -235,6 +236,7 @@ class RelayService : Service() {
         private const val NOTIFICATION_ID = 1001
 
         private val _running = MutableStateFlow(false)
+        private var lastRecoveryRequest = -2_000L
 
         /** 服务是否在前台运行，状态页订阅这个值，启动/停止后立刻刷新。 */
         val running: StateFlow<Boolean> = _running.asStateFlow()
@@ -255,9 +257,13 @@ class RelayService : Service() {
          * 周期任务等后台入口调用：总开关开着但服务没在跑时，尽力把前台服务拉回来。
          * Android 12+ 后台启动前台服务可能被系统拒绝，这里静默放弃，不影响当前任务。
          */
+        @Synchronized
         fun ensureRunning(context: Context) {
             if (!AppGraph.settings.listening || _running.value) return
-            runCatching { start(context) }
+            val now = SystemClock.elapsedRealtime()
+            // 只合并已经被系统接受的自动拉起请求；被拒绝时仍允许前台立即重试。
+            if (now - lastRecoveryRequest < 2_000L) return
+            if (runCatching { start(context) }.isSuccess) lastRecoveryRequest = now
         }
 
         fun stop(context: Context) {

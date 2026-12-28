@@ -53,8 +53,8 @@ void main() {
 
     // Soft, advected tint. Keep both phases translucent so the real wallpaper
     // behind this TextureView remains visible at its original scale.
-    float density=smoothstep(.15,.82,fluid.z);
-    vec3 bodyTint=mix(uColor, mix(uColor, uColor.bgr, .20), density*.72);
+    float density=smoothstep(.10,.82,fluid.z);
+    vec3 bodyTint=mix(uColor*.86, mix(uColor,vec3(.90,.96,1.),.55), density);
     vec3 clearTint=mix(vec3(.72,.81,.96), uColor, .18);
     vec3 liquidTint=mix(bodyTint*.86, bodyTint, .25+.55*(1.-depth));
     vec3 color=mix(clearTint, liquidTint, liquid);
@@ -65,9 +65,9 @@ void main() {
     // use a difference of two aligned backdrop samples, not the image itself.
     float nearEdge=smoothstep(.83,1.,d);
     if(uBackgroundOn>.5) {
-        vec2 offset=(point*nearEdge*.013 + fluid.xy*.013*liquid);
+        vec2 offset=(point*nearEdge*.027 + fluid.xy*.025*liquid);
         vec3 change=clamp(backdrop(vUv+offset)-backdrop(vUv),vec3(-.25),vec3(.25));
-        color+=change*.55;
+        color+=change*.78;
     }
     float surfaceLine=exp(-square(delta/max(width*1.35,.011)));
     float surfaceGlow=exp(-square((delta+.036)/.055)) * liquid;

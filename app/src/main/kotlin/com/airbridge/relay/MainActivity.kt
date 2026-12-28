@@ -78,8 +78,10 @@ class MainActivity : ComponentActivity() {
         // 每次回到前台都重新应用，任务被系统重建后也能保持「隐藏后台」状态
         Recents.apply(this, AppGraph.settings.hideFromRecents)
         RelayService.ensureRunning(this)
-        if (Build.VERSION.SDK_INT >= 35 && getSystemService(PowerManager::class.java)?.isPowerSaveMode != true) {
-            window.setFrameRateBoostOnTouchEnabled(true)
+        if (Build.VERSION.SDK_INT >= 35) {
+            window.setFrameRateBoostOnTouchEnabled(
+                getSystemService(PowerManager::class.java)?.isPowerSaveMode != true
+            )
         }
     }
 }
