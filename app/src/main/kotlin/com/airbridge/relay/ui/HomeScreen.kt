@@ -125,7 +125,7 @@ fun HomeScreen(
         .collectAsStateWithLifecycle(initialValue = 0)
 
     val dao = remember { AppDatabase.get(context).messageDao() }
-    val recent by remember(dao) { dao.recent(1) }.collectAsStateWithLifecycle(initialValue = emptyList())
+    val recent by remember(dao) { dao.recent(1) }.collectAsStateWithLifecycle(initialValue = null)
     val todayStart = remember(resumeTick) {
         java.util.Calendar.getInstance().apply {
             set(java.util.Calendar.HOUR_OF_DAY, 0)
@@ -138,7 +138,7 @@ fun HomeScreen(
     val fluidStatus = when {
         !listening -> FluidStatus.OFF
         rules.paused -> FluidStatus.PAUSED
-        !serviceRunning || !state.channelReady || recent.firstOrNull()?.status == MessageEntity.STATUS_FAILED -> FluidStatus.ERROR
+        !serviceRunning || !state.channelReady || recent?.firstOrNull()?.status == MessageEntity.STATUS_FAILED -> FluidStatus.ERROR
         else -> FluidStatus.NORMAL
     }
     val wallpaper = LocalQWallpaper.current?.image
@@ -205,7 +205,7 @@ fun HomeScreen(
     ) {
         item {
             Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                FluidSphere(status = fluidStatus, modifier = Modifier.size(224.dp), messageId = recent.firstOrNull()?.id ?: 0L, active = active, background = wallpaper)
+                FluidSphere(status = fluidStatus, modifier = Modifier.size(224.dp), messageId = recent?.let { it.firstOrNull()?.id ?: 0L } ?: -1L, active = active, background = wallpaper)
                 Spacer(Modifier.height(12.dp))
                 AnimatedContent(targetState = heading, transitionSpec = {
                     (fadeIn(tween(170, 70)) + slideInVertically(tween(250)) { it / 4 }) togetherWith

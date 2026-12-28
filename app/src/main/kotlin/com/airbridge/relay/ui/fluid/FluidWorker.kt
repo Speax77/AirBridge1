@@ -34,7 +34,7 @@ internal class FluidWorker(
             val input = touch
             val current = scene
             val targetHz = when {
-                input.down || engine.isAnimatingMessage -> if (reduced) minOf(nativeHz, 60f) else nativeHz
+                input.down || engine.isAnimating -> if (reduced) minOf(nativeHz, 60f) else nativeHz
                 current.status == FluidStatus.PAUSED -> minOf(nativeHz, 24f)
                 current.status == FluidStatus.ERROR -> minOf(nativeHz, 40f)
                 else -> minOf(nativeHz, 30f)

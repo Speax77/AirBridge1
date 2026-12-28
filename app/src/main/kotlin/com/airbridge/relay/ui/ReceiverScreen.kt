@@ -106,8 +106,9 @@ fun ReceiverScreen(
     val config = remember(revision) { AppGraph.settings.receiver }
     val state by NtfyReceiver.state.collectAsStateWithLifecycle()
     val lastReceivedAt by NtfyReceiver.lastReceivedAt.collectAsStateWithLifecycle()
-    val messages by remember { AppDatabase.get(context).receivedDao().recent(200) }
-        .collectAsStateWithLifecycle(initialValue = emptyList())
+    val loadedMessages by remember { AppDatabase.get(context).receivedDao().recent(200) }
+        .collectAsStateWithLifecycle(initialValue = null)
+    val messages = loadedMessages.orEmpty()
 
     var server by remember(config) { mutableStateOf(config.server) }
     var topic by remember(config) { mutableStateOf(config.topic) }
@@ -285,7 +286,7 @@ fun ReceiverScreen(
                         else -> FluidStatus.PAUSED
                     },
                     modifier = Modifier.size(172.dp),
-                    messageId = messages.firstOrNull()?.id ?: 0L,
+                    messageId = loadedMessages?.let { it.firstOrNull()?.id ?: 0L } ?: -1L,
                     active = active,
                     background = LocalQWallpaper.current?.image
                 )

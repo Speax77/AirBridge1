@@ -10,7 +10,8 @@
     "start": "electron .",
     "pack:mac": "electron-builder --mac && python3 scripts/package-mac.py",
     "pack:win": "electron-builder --win zip --x64",
-    "pack:all": "electron-builder --mac && python3 scripts/package-mac.py && electron-builder --win zip --x64"
+    "pack:all": "electron-builder --mac && python3 scripts/package-mac.py && electron-builder --win zip --x64",
+    "test": "node scripts/smoke.cjs"
   },
   "dependencies": {
     "qrcode": "^1.5.4"
