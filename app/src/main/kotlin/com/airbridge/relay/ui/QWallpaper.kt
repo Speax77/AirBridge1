@@ -88,10 +88,18 @@ internal fun QWallpaperHost(content: @Composable () -> Unit) {
         } else if (bounds.width > 0 && bounds.height > 0) {
             // Coalesce rapid slider updates without scheduling any work on page swipes.
             if (state.fluidImage != null) delay(48L)
-            val backdrop = withContext(Dispatchers.Default) {
-                renderBackdrop(image, bounds, density, brightness, tint, blur, dark)
+            var rendered: Bitmap? = null
+            try {
+                withContext(Dispatchers.Default) {
+                    rendered = renderBackdrop(image, bounds, density, brightness, tint, blur, dark)
+                }
+                state.publishBackdrop(rendered)
+                rendered = null
+            } finally {
+                // A cancelled slider render can finish before dispatch back to the main thread.
+                // Only recycle an unpublished image; all visible layers may retain the old cache.
+                rendered?.recycle()
             }
-            state.publishBackdrop(backdrop)
         }
     }
     CompositionLocalProvider(LocalQWallpaper provides state, content = content)
@@ -132,23 +140,20 @@ private suspend fun renderBackdrop(
     blur: Float,
     dark: Boolean
 ): Bitmap {
-    val downsample = (1080f / maxOf(bounds.width, bounds.height)).coerceAtMost(1f)
-    val w = (bounds.width * downsample).roundToInt().coerceAtLeast(1)
-    val h = (bounds.height * downsample).roundToInt().coerceAtLeast(1)
+    currentCoroutineContext().ensureActive()
+    val cacheSize = wallpaperCacheSize(bounds)
+    val w = cacheSize.width
+    val h = cacheSize.height
+    val downsample = maxOf(w, h).toFloat() / maxOf(bounds.width, bounds.height)
     val result = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-    result.eraseColor(if (dark) 0xFF10192D.toInt() else 0xFFF8FBFF.toInt())
-    // Bake a single centered cover crop in window aspect ratio, never a per-page crop.
-    val cover = maxOf(bounds.width.toFloat() / source.width, bounds.height.toFloat() / source.height)
-    val cropW = source.width * cover * w / bounds.width
-    val cropH = source.height * cover * h / bounds.height
-    val left = (w - cropW) / 2f
-    val top = (h - cropH) / 2f
-    AndroidCanvas(result).drawBitmap(
-        source, null, RectF(left, top, left + cropW, top + cropH),
-        Paint(Paint.FILTER_BITMAP_FLAG or Paint.DITHER_FLAG)
-    )
-
     try {
+        result.eraseColor(if (dark) 0xFF10192D.toInt() else 0xFFF8FBFF.toInt())
+        // Bake a single centered cover crop in window aspect ratio, never a per-page crop.
+        val crop = wallpaperCoverRect(source.width, source.height, bounds, cacheSize)
+        AndroidCanvas(result).drawBitmap(
+            source, null, RectF(crop.left, crop.top, crop.right, crop.bottom),
+            Paint(Paint.FILTER_BITMAP_FLAG or Paint.DITHER_FLAG)
+        )
         val pixels = IntArray(w * h)
         result.getPixels(pixels, 0, w, 0, 0, w, h)
         val radius = (blur * density * downsample * .58f).roundToInt().coerceIn(0, 64)
@@ -163,12 +168,28 @@ private suspend fun renderBackdrop(
         }
         currentCoroutineContext().ensureActive()
         tintWallpaperPixels(pixels, brightness, tint, dark)
+        currentCoroutineContext().ensureActive()
         result.setPixels(pixels, 0, w, 0, 0, w, h)
         return result
     } catch (error: Throwable) {
         result.recycle()
         throw error
     }
+}
+
+internal fun wallpaperCacheSize(bounds: IntSize): IntSize {
+    val downsample = (1080f / maxOf(bounds.width, bounds.height)).coerceAtMost(1f)
+    return IntSize((bounds.width * downsample).roundToInt().coerceAtLeast(1),
+        (bounds.height * downsample).roundToInt().coerceAtLeast(1))
+}
+
+internal fun wallpaperCoverRect(sourceWidth: Int, sourceHeight: Int, bounds: IntSize, cacheSize: IntSize): Rect {
+    val cover = maxOf(bounds.width.toFloat() / sourceWidth, bounds.height.toFloat() / sourceHeight)
+    val cropW = sourceWidth * cover * cacheSize.width / bounds.width
+    val cropH = sourceHeight * cover * cacheSize.height / bounds.height
+    val left = (cacheSize.width - cropW) / 2f
+    val top = (cacheSize.height - cropH) / 2f
+    return Rect(left, top, left + cropW, top + cropH)
 }
 
 // Edge-clamped separable blur: cost is linear in pixels, independent of the radius.
@@ -206,9 +227,11 @@ internal fun blurWallpaperPass(
     }
 }
 
+private fun minimumWallpaperTint(dark: Boolean) = if (dark) .60f else .48f
+
 internal fun tintWallpaperPixels(pixels: IntArray, brightness: Float, tint: Float, dark: Boolean) {
     val base = if (dark) 0xFF10192D.toInt() else 0xFFF8FBFF.toInt()
-    val alpha = tint.coerceAtLeast(if (dark) .60f else .48f)
+    val alpha = tint.coerceAtLeast(minimumWallpaperTint(dark))
     val weight = brightness * (1f - alpha)
     val tableR = IntArray(256) { (it * weight + (base shr 16 and 255) * alpha).roundToInt().coerceIn(0, 255) }
     val tableG = IntArray(256) { (it * weight + (base shr 8 and 255) * alpha).roundToInt().coerceIn(0, 255) }
@@ -224,9 +247,11 @@ internal fun tintWallpaperPixels(pixels: IntArray, brightness: Float, tint: Floa
 internal fun QBackdrop(modifier: Modifier = Modifier) {
     val state = LocalQWallpaper.current
     val dark = isAppDark()
-    val base = if (dark) listOf(Color(0xFF101C32), Color(0xFF101420), Color(0xFF18263B))
-        else listOf(Color(0xFFDCEAF8), Color(0xFFF4F7FC), Color(0xFFDFE8F6))
-    Box(modifier.background(Brush.linearGradient(base))
+    val base = remember(dark) {
+        Brush.linearGradient(if (dark) listOf(Color(0xFF101C32), Color(0xFF101420), Color(0xFF18263B))
+            else listOf(Color(0xFFDCEAF8), Color(0xFFF4F7FC), Color(0xFFDFE8F6)))
+    }
+    Box(modifier.background(base)
         .onSizeChanged { state?.bounds = it }
         .onGloballyPositioned { position ->
             val offset = position.positionInWindow()
@@ -256,7 +281,6 @@ internal fun QNavLensBackdrop(modifier: Modifier, lens: () -> Rect) {
 private fun QNavWallpaperSample(modifier: Modifier, lens: (() -> Rect)?) {
     val state = LocalQWallpaper.current ?: return
     val bitmap = state.fluidImage ?: return
-    if (state.image == null) return
     val image = remember(bitmap) { bitmap.asImageBitmap() }
     var position by remember { mutableStateOf<IntOffset?>(null) }
     val clip = remember { Path() }
@@ -279,7 +303,7 @@ private fun QNavWallpaperSample(modifier: Modifier, lens: (() -> Rect)?) {
             clipPath(clip) {
                 // Slight displacement in an otherwise identical sample; the image stays cached.
                 scale(1.025f, 1.025f, pivot = rect.center) {
-                    drawImage(image, dstOffset = offset, dstSize = bounds)
+                    drawImage(image, dstOffset = offset, dstSize = bounds, alpha = .42f)
                 }
             }
         }
@@ -291,6 +315,7 @@ internal fun QWallpaperScreen() {
     val state = LocalQWallpaper.current ?: return
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val minimumTint = minimumWallpaperTint(isAppDark())
     var busy by remember { mutableStateOf(false) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null && !busy) {
@@ -300,9 +325,13 @@ internal fun QWallpaperScreen() {
                     runCatching {
                         val bitmap = decodeWallpaper(context, uri) ?: error("无法读取图片")
                         val temp = File(state.file.parentFile, "wallpaper.tmp")
-                        temp.outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.JPEG, 88, it)) }
-                        check(temp.renameTo(state.file))
-                        bitmap
+                        try {
+                            temp.outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.JPEG, 88, it)) }
+                            check(temp.renameTo(state.file))
+                        } finally {
+                            bitmap.recycle()
+                        }
+                        BitmapFactory.decodeFile(state.file.path) ?: error("无法读取背景图片")
                     }.getOrNull()
                 }
                 if (result != null) state.image = result
@@ -313,13 +342,12 @@ internal fun QWallpaperScreen() {
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("图片仅保存在本机。", color = mutedTextColor(), style = MaterialTheme.typography.bodySmall)
         GlassButton(if (busy) "正在处理…" else "选择背景图", { if (!busy) picker.launch("image/*") })
         if (state.image != null) {
             Text("亮度", style = MaterialTheme.typography.titleSmall)
             Slider(value = state.brightness, onValueChange = { state.brightness = it }, onValueChangeFinished = state::save, valueRange = .35f..1f)
             Text("玻璃底色", style = MaterialTheme.typography.titleSmall)
-            Slider(value = state.tint, onValueChange = { state.tint = it }, onValueChangeFinished = state::save, valueRange = .35f..0.85f)
+            Slider(value = state.tint.coerceAtLeast(minimumTint), onValueChange = { state.tint = it }, onValueChangeFinished = state::save, valueRange = minimumTint..0.85f)
             Text("模糊", style = MaterialTheme.typography.titleSmall)
             Slider(value = state.blur, onValueChange = { state.blur = it }, onValueChangeFinished = state::save, valueRange = 0f..28f)
             GlassButton("恢复默认背景", {
