@@ -126,6 +126,15 @@ fun HomeScreen(
 
     val dao = remember { AppDatabase.get(context).messageDao() }
     val recent by remember(dao) { dao.recent(1) }.collectAsStateWithLifecycle(initialValue = emptyList())
+    val todayStart = remember(resumeTick) {
+        java.util.Calendar.getInstance().apply {
+            set(java.util.Calendar.HOUR_OF_DAY, 0)
+            set(java.util.Calendar.MINUTE, 0)
+            set(java.util.Calendar.SECOND, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }.timeInMillis
+    }
+    val sentToday by remember(dao, todayStart) { dao.sentSince(todayStart) }.collectAsStateWithLifecycle(initialValue = 0)
     val fluidStatus = when {
         !listening -> FluidStatus.OFF
         rules.paused -> FluidStatus.PAUSED
@@ -215,6 +224,16 @@ fun HomeScreen(
                     }, color = tone, style = MaterialTheme.typography.bodyMedium)
                     Spacer(Modifier.width(4.dp))
                     Icon(Icons.Rounded.ChevronRight, null, tint = tone, modifier = Modifier.size(17.dp))
+                }
+                Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(sentToday.toString(), style = MaterialTheme.typography.titleLarge)
+                        Text("今日转发", style = MaterialTheme.typography.labelSmall, color = mutedTextColor())
+                    }
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(pending.toString(), style = MaterialTheme.typography.titleLarge)
+                        Text("待发送", style = MaterialTheme.typography.labelSmall, color = mutedTextColor())
+                    }
                 }
                 Spacer(Modifier.height(14.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {

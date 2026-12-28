@@ -1,6 +1,5 @@
 package com.airbridge.relay.ui
 
-import com.airbridge.relay.ParticleBlue
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
@@ -19,7 +18,7 @@ import com.airbridge.relay.core.AppGraph
 import com.airbridge.relay.data.ThemeMode
 
 // 银白与墨黑两套表面，蓝色只标识可操作项和当前选择。
-val SystemBlue = ParticleBlue.deep
+val SystemBlue = Color(0xFF4766B4)
 val SystemGreen @Composable get() = if (isAppDark()) Color(0xFF50E2B1) else Color(0xFF007755)
 val SystemOrange @Composable get() = if (isAppDark()) Color(0xFFFFBE77) else Color(0xFFA85507)
 val SystemRed @Composable get() = MaterialTheme.colorScheme.error
@@ -28,7 +27,7 @@ private val LightColors = lightColorScheme(
     primary = SystemBlue, onPrimary = Color.White,
     primaryContainer = Color(0xFFDEE7FF), onPrimaryContainer = Color(0xFF002680),
     secondary = Color(0xFF52627D), onSecondary = Color.White,
-    background = Color(0xFFF9FAFD), onBackground = Color(0xFF0A101D),
+    background = Color(0xFFF3F5FC), onBackground = Color(0xFF0A101D),
     surface = Color.White, onSurface = Color(0xFF0A101D),
     surfaceVariant = Color(0xFFECEFF5), onSurfaceVariant = Color(0xFF58647A),
     outline = Color(0xFF8994A9), outlineVariant = Color(0xFFDFE4EF),
@@ -36,10 +35,10 @@ private val LightColors = lightColorScheme(
 )
 
 private val DarkColors = darkColorScheme(
-    primary = ParticleBlue.ice, onPrimary = Color(0xFF061638),
+    primary = Color(0xFFB3C5FF), onPrimary = Color(0xFF061638),
     primaryContainer = Color(0xFF193268), onPrimaryContainer = Color(0xFFD0DFFF),
     secondary = Color(0xFFA6B8D5), onSecondary = Color(0xFF0B1021),
-    background = Color(0xFF080A10), onBackground = Color(0xFFF5F7FF),
+    background = Color(0xFF101522), onBackground = Color(0xFFF5F7FF),
     surface = Color(0xFF11141D), onSurface = Color(0xFFF5F7FF),
     surfaceVariant = Color(0xFF1B202C), onSurfaceVariant = Color(0xFF9BA7BC),
     outline = Color(0xFF65738D), outlineVariant = Color(0xFF242936),
