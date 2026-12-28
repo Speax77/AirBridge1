@@ -129,7 +129,7 @@ private class FluidTexture(context: Context, private val onReady: (Boolean) -> U
             onReady(false)
         }
         running = active
-        alpha = if (active && frameReady) 1f else 0f
+        alpha = if (!active) 0f else if (frameReady) 1f else .001f
         publishScene()
         worker?.setRunning(active)
     }
@@ -158,7 +158,7 @@ private class FluidTexture(context: Context, private val onReady: (Boolean) -> U
             post {
                 if (worker === next) {
                     frameReady = ready && running
-                    alpha = if (frameReady) 1f else 0f
+                    alpha = if (!running) 0f else if (frameReady) 1f else .001f
                     onReady(frameReady)
                 }
             }

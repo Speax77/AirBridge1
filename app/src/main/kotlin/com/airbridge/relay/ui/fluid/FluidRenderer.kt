@@ -14,6 +14,7 @@ import android.view.Surface
 import androidx.annotation.RawRes
 import com.airbridge.relay.R
 import java.nio.ByteBuffer
+import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.max
 import kotlin.math.min
@@ -152,7 +153,7 @@ internal class FluidRenderer(
     private var dragX = 0f
     private var dragY = 0f
     private var previousTouch = FluidTouch()
-    val isAnimatingMessage get() = pulse < 1f
+    val isAnimating get() = pulse < 1f || pressureShape > .02f || abs(stretchX) + abs(stretchY) > .02f
 
     init {
         try {
@@ -292,8 +293,8 @@ internal class FluidRenderer(
     }
 
     fun render(scene: FluidScene, input: FluidTouch, dt: Float) {
-        if (initializedMessage && lastMessage != 0L && scene.messageId > lastMessage) pulse = 0f
-        if (scene.messageId != 0L) {
+        if (initializedMessage && scene.messageId > lastMessage) pulse = 0f
+        if (scene.messageId >= 0L) {
             lastMessage = scene.messageId
             initializedMessage = true
         }
@@ -314,7 +315,12 @@ internal class FluidRenderer(
 
         // High-refresh devices render the glass between fixed fluid steps.
         simulationDebt += dt
-        val tick = if (scene.status == FluidStatus.PAUSED) 1f / 24f else 1f / 60f
+        val tick = when {
+            input.down || isAnimating -> 1f / 60f
+            scene.status == FluidStatus.PAUSED -> 1f / 24f
+            scene.status == FluidStatus.ERROR -> 1f / 40f
+            else -> 1f / 30f
+        }
         var steps = 0
         while (simulationDebt >= tick && steps < 2) {
             step(tick, scene.status, input)
