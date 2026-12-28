@@ -173,7 +173,7 @@ class RelayService : Service() {
             if (settings.listening && settings.receiver.enabled) NtfyReceiver.apply(this) else NtfyReceiver.stop()
         } else {
             NtfyReceiver.stop()
-            if (settings.listening && !settings.rules.paused && settings.rules.callEnabled) {
+            if (settings.listening && settings.rules.callEnabled) {
                 CallCollector.start(this)
             } else CallCollector.stop(this)
         }

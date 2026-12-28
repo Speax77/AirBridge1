@@ -26,7 +26,7 @@ class NotificationCollector : NotificationListenerService() {
 
     private fun handle(sbn: StatusBarNotification?) {
         val settings = AppGraph.settings
-        if (!settings.listening || settings.receiverRole || settings.rules.paused) return
+        if (!settings.listening || settings.receiverRole) return
         val notification = sbn?.notification ?: return
         val pkg = sbn.packageName
         if (pkg == packageName) return
@@ -37,12 +37,12 @@ class NotificationCollector : NotificationListenerService() {
             // 通话状态监听已经上报过就不重复
             if (CallCollector.sawRingingRecently()) return
         } else {
+            if (sbn.isOngoing || notification.flags and Notification.FLAG_GROUP_SUMMARY != 0) return
+            settings.noteRecentPackage(pkg)
             // 丢弃不需要转发的通知，避免无谓解析 RemoteViews 和持久化图片。
             if (!settings.rules.notificationEnabled || pkg in com.airbridge.relay.data.Rules.DEFAULT_PACKAGES) return
             val selected = pkg in settings.rules.notificationPackages
             if (selected != (settings.rules.notificationMode == com.airbridge.relay.data.Rules.MODE_WHITELIST)) return
-            if (sbn.isOngoing) return
-            if (notification.flags and Notification.FLAG_GROUP_SUMMARY != 0) return
         }
 
         val extras = notification.extras

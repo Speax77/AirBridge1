@@ -11,8 +11,8 @@ interface MessageDao {
     @Insert
     suspend fun insert(entity: MessageEntity): Long
 
-    @Query("SELECT * FROM messages WHERE status = 'PENDING' AND id > :afterId AND id <= :throughId AND (:testId IS NULL OR id = :testId AND type = 'test') ORDER BY id ASC LIMIT :limit")
-    suspend fun pending(afterId: Long, throughId: Long, testId: Long?, limit: Int): List<MessageEntity>
+    @Query("SELECT * FROM messages WHERE status = 'PENDING' AND id > :afterId AND id <= :throughId AND (:onlyId IS NULL OR id = :onlyId) ORDER BY id ASC LIMIT :limit")
+    suspend fun pending(afterId: Long, throughId: Long, onlyId: Long?, limit: Int): List<MessageEntity>
 
     @Query("SELECT COALESCE(MAX(id), 0) FROM messages WHERE status = 'PENDING'")
     suspend fun lastPendingId(): Long
