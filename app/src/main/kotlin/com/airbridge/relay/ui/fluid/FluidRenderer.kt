@@ -309,7 +309,8 @@ internal class FluidRenderer(
             if (input.down) {
                 val contact = (input.x - .5f) / .835f + .5f
                 val force = if (!previousTouch.down) .45f else (input.dy * 4f).coerceIn(-.55f, .55f)
-                if (abs(force) > .01f) liquid.disturb(contact, force)
+                val horizontal = (input.dx * 4.5f).coerceIn(-.50f, .50f)
+                if (abs(force) + abs(horizontal) > .01f) liquid.disturb(contact, force, horizontal)
             }
             previousTouch = input
         }

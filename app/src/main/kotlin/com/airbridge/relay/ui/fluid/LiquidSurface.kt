@@ -18,14 +18,16 @@ internal class LiquidSurface {
     var moving = false
         private set
 
-    fun disturb(position: Float, strength: Float) {
+    fun disturb(position: Float, strength: Float, horizontal: Float = 0f) {
         val x = position.coerceIn(0f, 1f)
         val impulse = strength.coerceIn(-1.25f, 1.25f)
+        val slosh = horizontal.coerceIn(-.65f, .65f)
         for (i in speeds.indices) {
-            val delta = i.toFloat() / (SAMPLES - 1) - x
-            speeds[i] += impulse * exp(-delta * delta * 80f)
+            val sample = i.toFloat() / (SAMPLES - 1)
+            val delta = sample - x
+            speeds[i] += impulse * exp(-delta * delta * 80f) - slosh * (2f * sample - 1f)
         }
-        centerSpeeds()
+        centerAndBound(speeds, 2f)
         moving = true
     }
 
@@ -44,19 +46,26 @@ internal class LiquidSurface {
                 val accel = 625f * (left + right - 2f * h) - 12f * h - damping * speeds[i] + 14f * tilt * x
                 speeds[i] = (speeds[i] + accel * STEP).coerceIn(-2f, 2f)
             }
-            centerSpeeds()
+            centerAndBound(speeds, 2f)
             for (i in heights.indices) {
                 heights[i] = (heights[i] + speeds[i] * STEP).coerceIn(-.22f, .22f)
             }
-            val mean = heights.average().toFloat()
-            for (i in heights.indices) heights[i] -= mean
+            centerAndBound(heights, .22f)
             debt -= STEP
         }
         moving = heights.any { abs(it) > .025f } || speeds.any { abs(it) > .10f }
     }
 
-    private fun centerSpeeds() {
-        val mean = speeds.average().toFloat()
-        for (i in speeds.indices) speeds[i] -= mean
+    private fun centerAndBound(values: FloatArray, limit: Float) {
+        val mean = values.average().toFloat()
+        var peak = 0f
+        for (i in values.indices) {
+            values[i] -= mean
+            peak = maxOf(peak, abs(values[i]))
+        }
+        if (peak > limit) {
+            val scale = limit / peak
+            for (i in values.indices) values[i] *= scale
+        }
     }
 }
