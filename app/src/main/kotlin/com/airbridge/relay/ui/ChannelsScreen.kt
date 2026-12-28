@@ -364,10 +364,6 @@ private fun ChannelSheet(
 
 private fun senderIcon(id: String): ImageVector = when (id) {
     "bark" -> Icons.Outlined.Notifications
-    "feishu" -> Icons.Outlined.Forum
-    "wecom" -> Icons.Outlined.Groups
-    "dingtalk" -> Icons.Outlined.FlashOn
-    "telegram" -> Icons.AutoMirrored.Rounded.Send
     "ntfy" -> Icons.Outlined.Sensors
     "desktop" -> Icons.Outlined.Computer
     "email" -> Icons.Outlined.Mail

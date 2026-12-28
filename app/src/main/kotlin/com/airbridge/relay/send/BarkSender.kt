@@ -94,7 +94,7 @@ class BarkSender : Sender {
             return SendResult.Err("自动过期时间需要填写大于 0 的秒数")
         }
 
-        fun content(bodyText: String, viewerUrl: String?): JsonObject = buildJsonObject {
+        fun content(bodyText: String): JsonObject = buildJsonObject {
             put("title", title)
             put("body", bodyText)
             put("group", "airbridge-${event.type.wire}")
@@ -105,7 +105,6 @@ class BarkSender : Sender {
                 put("automaticallyCopy", "1")
                 put("copy", it)
             }
-            viewerUrl?.let { put("url", it) }
         }
 
         fun encode(obj: JsonObject): String {
@@ -132,26 +131,7 @@ class BarkSender : Sender {
             }.toString()
         }
 
-        // 长内容：通知里只放短预览，完整正文放进官网静态详情页的 URL 片段，点通知即可查看
-        val viewerUrl = if (NotificationViewer.isLongBody(body)) {
-            NotificationViewer.buildUrl(event.copy(title = title, body = body))
-        } else {
-            null
-        }
-        val viewerContent = viewerUrl?.let { viewer ->
-            content(NotificationViewer.preview(body), viewer)
-        }
-        val payload = if (viewerContent != null) {
-            val candidate = encode(viewerContent)
-            if (candidate.toByteArray(Charsets.UTF_8).size <= MAX_VIEWER_PAYLOAD_BYTES) {
-                candidate
-            } else {
-                // 极长内容压缩后仍超出 APNs 预算时退回原样发送，保持旧行为
-                encode(content(body, null))
-            }
-        } else {
-            encode(content(body, null))
-        }
+        val payload = encode(content(body))
 
         val result = Http.postJson("$base/push", payload)
         if (!result.ok) return SendResult.Err(barkError(result.code, result.body))
@@ -163,8 +143,6 @@ class BarkSender : Sender {
     companion object {
         const val DEFAULT_SERVER = "https://api.day.app"
 
-        /** 给 Bark / APNs 的其余字段留出余量，避免总 payload 超过 APNs 的 4KB 上限。 */
-        private const val MAX_VIEWER_PAYLOAD_BYTES = 3200
         private const val GCM_TAG_BITS = 128
         private const val IV_LENGTH = 12
         private const val IV_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
