@@ -20,7 +20,8 @@ void main() {
     float touchG = exp(-dot(touchDelta,touchDelta)*60.);
     force += (uDrag*4.5 + vec2(-touchDelta.y,touchDelta.x)*2.2) * touchG * uTouch.z;
     float dist = length(uv-.5);
-    float wave = exp(-pow((dist-uPulse*.68)*18., 2.))*max(0., 1.-uPulse);
+    float waveOffset = (dist-uPulse*.68)*18.;
+    float wave = exp(-waveOffset*waveOffset)*max(0., 1.-uPulse);
     force += (uv-.5) * wave * 2.7;
     vel = field.xy * exp(-uDt*1.35) + force*uDt;
     vel = clamp(vel, vec2(-.65),vec2(.65));
