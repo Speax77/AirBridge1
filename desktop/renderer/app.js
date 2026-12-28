@@ -42,36 +42,12 @@
     aboutVersion: $('aboutVersion'),
     versionCurrent: $('versionCurrent'),
     versionPlatform: $('versionPlatform'),
-    updateCard: $('updateCard'),
-    checkUpdateBtn: $('checkUpdateBtn'),
-    checkUpdateLabel: $('checkUpdateLabel'),
-    openReleasesBtn: $('openReleasesBtn'),
-    updateStatus: $('updateStatus'),
-    updatePlaceholder: $('updatePlaceholder'),
-    updateNotes: $('updateNotes'),
-    updateProgressWrap: $('updateProgressWrap'),
-    updateProgressLabel: $('updateProgressLabel'),
-    updateProgressPct: $('updateProgressPct'),
-    updateProgressBar: $('updateProgressBar'),
-    updateProgressBytes: $('updateProgressBytes'),
-    updateCancelBtn: $('updateCancelBtn'),
-    updateActions: $('updateActions'),
-    updateDownloadBtn: $('updateDownloadBtn'),
-    updateInstallBtn: $('updateInstallBtn'),
     transferDirText: $('transferDirText'),
     transferDirBox: $('transferDirBox'),
     chooseTransferDirBtn: $('chooseTransferDirBtn'),
     resetTransferDirBtn: $('resetTransferDirBtn'),
     openTransferDirBtn: $('openTransferDirBtn'),
     authorCard: $('authorCard'),
-    feedbackKinds: $('feedbackKinds'),
-    feedbackText: $('feedbackText'),
-    feedbackContact: $('feedbackContact'),
-    feedbackCount: $('feedbackCount'),
-    feedbackSendBtn: $('feedbackSendBtn'),
-    feedbackSendLabel: $('feedbackSendLabel'),
-    feedbackMailBtn: $('feedbackMailBtn'),
-    feedbackMsg: $('feedbackMsg'),
     detailDrawer: $('detailDrawer'),
     drawerScrim: $('drawerScrim'),
     detailTypeBadge: $('detailTypeBadge'),
@@ -88,7 +64,6 @@
 
   let state = null;
   let transferState = null;
-  let updateState = null;
   let currentView = 'messages';
   let filter = 'all';
   let query = '';
@@ -102,16 +77,6 @@
   let transferAddress = '';
   let transferCode = '';
   let transferError = '';
-  let feedbackKind = 'feature';
-  let feedbackText = '';
-  let feedbackContact = '';
-  let feedbackSending = false;
-  let feedbackResult = null;
-
-  const REPO_URL = 'https://github.com/mixsad/AirBridge';
-  const RELEASES_URL = 'https://github.com/mixsad/AirBridge/releases';
-  const AUTHOR_EMAIL = '2980792623@qq.com';
-
   const TYPE_META = {
     sms: { label: '短信', icon: 'i-sms', tone: '' },
     notification: { label: '通知', icon: 'i-bell', tone: 'violet' },
@@ -261,7 +226,7 @@
       els.topActions.innerHTML = '';
     } else if (currentView === 'pairing') {
       els.topTitle.textContent = '配对';
-      els.topSub.textContent = '用 AirBridge 扫码，一步连接电脑端';
+      els.topSub.textContent = '用 Q 扫码，一步连接电脑端';
       els.topActions.innerHTML = '';
     } else {
       els.topTitle.textContent = '设置';
@@ -298,7 +263,7 @@
       els.emptyMessages.hidden = false;
       if (!hasHistory) {
         els.emptyTitle.textContent = '还没有消息';
-        els.emptyText.textContent = '用 AirBridge 扫描配对二维码后，备用机的短信、验证码和来电提醒会同步出现在这里。';
+        els.emptyText.textContent = '用 Q 扫描配对二维码后，备用机的短信、验证码和来电提醒会同步出现在这里。';
         els.emptyPairBtn.dataset.action = 'pair';
         els.emptyPairBtn.innerHTML = '<svg class="icon"><use href="#i-qr"/></svg>查看配对二维码';
       } else {
@@ -364,7 +329,7 @@
     els.qrStatusText.textContent = paired ? `已配对 · ${state.config.name}` : '等待扫码';
     els.qrCaption.textContent = paired
       ? '手机已经配对成功；重新生成配对码会让旧手机需要重新扫码。'
-      : '用 AirBridge 安卓端扫描这个二维码';
+      : '用 Q 安卓端扫描这个二维码';
   }
 
   /* ------------------------------ 传输页 ------------------------------ */
@@ -492,7 +457,7 @@
           <div class="tf-section-head">
             <div>
               <div class="tf-section-title">共享给另一台设备</div>
-              <div class="tf-section-sub">对方的浏览器或 AirBridge 里会列出这些文件</div>
+              <div class="tf-section-sub">对方的浏览器或 Q 里会列出这些文件</div>
             </div>
             <button class="btn btn-secondary small" data-action="tf-share-files">
               <svg class="icon"><use href="#i-upload"/></svg>
@@ -549,7 +514,7 @@
             <div class="host-info">
               <div class="eyebrow">电脑端传输已开启</div>
               <h3>用手机扫码连接</h3>
-              <p class="tf-desc">安卓手机用 AirBridge「传输 → 连接另一台设备」扫码，或用相机扫码直接打开浏览器页面。</p>
+              <p class="tf-desc">安卓手机用 Q「传输 → 连接另一台设备」扫码，或用相机扫码直接打开浏览器页面。</p>
               <div class="tf-address-box">
                 <span class="tf-label">也可以用浏览器打开</span>
                 <div class="tf-address-line">
@@ -563,7 +528,7 @@
                 <span>配对码</span>
                 <strong class="tf-code">${esc(codePretty)}</strong>
               </div>
-              <p class="tf-hint">传输时请保持手机浏览器页面或 AirBridge 在前台。</p>
+              <p class="tf-hint">传输时请保持手机浏览器页面或 Q 在前台。</p>
               <div class="tf-actions">
                 <button class="btn btn-secondary" data-action="tf-copy-address">
                   <svg class="icon"><use href="#i-copy"/></svg>
@@ -587,7 +552,7 @@
         </div>`;
     } else {
       body = `
-        <p class="tf-desc">电脑和手机连在同一个 Wi-Fi，开启后出示二维码，手机用 AirBridge 扫码，或用相机扫码打开浏览器，就能双向传照片、视频和文件；文件只在局域网内传输，不经过任何服务器。</p>
+        <p class="tf-desc">电脑和手机连在同一个 Wi-Fi，开启后出示二维码，手机用 Q 扫码，或用相机扫码打开浏览器，就能双向传照片、视频和文件；文件只在局域网内传输，不经过任何服务器。</p>
         <div class="tf-actions">
           <button class="btn btn-primary full" data-action="tf-start-host">
             <svg class="icon"><use href="#i-wifi"/></svg>
@@ -609,7 +574,7 @@
     const heading = failed ? '连接失败' : '连接另一台设备';
     const desc = failed
       ? `${client.message || '连接失败'}。请确认两台设备连在同一个 Wi-Fi，且对方还开着传输页面。`
-      : '输入手机 AirBridge「传输」页显示的地址和配对码，或者直接粘贴二维码里的完整链接（会自动带出配对码）。';
+      : '输入手机 Q「传输」页显示的地址和配对码，或者直接粘贴二维码里的完整链接（会自动带出配对码）。';
     return `
       <div class="glass transfer-card">
         <div class="tf-head">
@@ -655,7 +620,7 @@
     const errorHtml = client.error ? `<div class="tf-error-box">${esc(client.error)}</div>` : '';
     const filesList = client.files.length
       ? client.files.map((f) => remoteRow(f, !!client.download)).join('')
-      : emptyHint('对方还没有共享文件。让对方在 AirBridge「传输」页选择文件后点「刷新」。');
+      : emptyHint('对方还没有共享文件。让对方在 Q「传输」页选择文件后点「刷新」。');
     const downloadsHtml = client.downloads.length
       ? `
         <div class="tf-section">
@@ -760,150 +725,6 @@
 
   /* ------------------------------ 设置页 ------------------------------ */
 
-  function renderMarkdown(md) {
-    const inline = (text) => esc(text)
-      .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
-      .replace(/`([^`]+)`/g, '<code>$1</code>');
-    const lines = String(md || '').split(/\r?\n/);
-    let html = '';
-    let inList = false;
-    const closeList = () => {
-      if (inList) {
-        html += '</ul>';
-        inList = false;
-      }
-    };
-    for (const raw of lines) {
-      const line = raw.trim();
-      if (!line) {
-        closeList();
-        continue;
-      }
-      const heading = /^(#{1,4})\s+(.*)$/.exec(line);
-      if (heading) {
-        closeList();
-        html += `<h4>${inline(heading[2])}</h4>`;
-        continue;
-      }
-      const item = /^[-*]\s+(.*)$/.exec(line);
-      if (item) {
-        if (!inList) {
-          html += '<ul>';
-          inList = true;
-        }
-        html += `<li>${inline(item[1])}</li>`;
-        continue;
-      }
-      if (/^-{3,}$/.test(line)) {
-        closeList();
-        continue;
-      }
-      closeList();
-      html += `<p>${inline(line)}</p>`;
-    }
-    closeList();
-    return html;
-  }
-
-  function renderUpdate(u) {
-    if (!els.updateStatus) return;
-    const current = state ? state.version : '';
-    const data = u || { phase: 'idle', currentVersion: current };
-    const phase = data.phase || 'idle';
-
-    els.checkUpdateBtn.disabled = ['checking', 'downloading', 'verifying', 'installing'].includes(phase);
-    els.checkUpdateLabel.textContent = phase === 'checking' ? '正在检查…' : '检查更新';
-
-    let statusHtml = '';
-    let statusClass = 'info';
-    if (phase === 'checking') {
-      statusHtml = '正在检查更新…';
-    } else if (phase === 'uptodate') {
-      statusHtml = '<svg class="icon"><use href="#i-check-circle"/></svg>已是最新版本';
-      statusClass = 'ok';
-    } else if (phase === 'available') {
-      if (data.assetName) {
-        statusHtml = `发现新版本 v${esc(data.version)}${data.assetSize ? ` · ${formatSize(data.assetSize)}` : ''}`;
-      } else {
-        statusHtml = esc(data.message || `发现新版本 v${data.version}，但还没有当前平台的安装包`);
-        statusClass = 'err';
-      }
-    } else if (phase === 'downloading') {
-      statusHtml = `正在下载 v${esc(data.version)}…`;
-    } else if (phase === 'verifying') {
-      statusHtml = '正在校验安装包…';
-    } else if (phase === 'ready') {
-      statusHtml = `<svg class="icon"><use href="#i-check-circle"/></svg>v${esc(data.version)} 下载完成，已通过校验`;
-      statusClass = 'ok';
-    } else if (phase === 'installing') {
-      statusHtml = '正在安装，应用即将重启…';
-    } else if (phase === 'error') {
-      statusHtml = `${esc(data.message || '操作失败')} <button class="tf-link" data-action="update-open-release">打开 GitHub 发布页</button>`;
-      statusClass = 'err';
-    }
-    if (statusHtml) {
-      els.updateStatus.hidden = false;
-      els.updateStatus.className = `update-status ${statusClass}`;
-      els.updateStatus.innerHTML = statusHtml;
-    } else {
-      els.updateStatus.hidden = true;
-      els.updateStatus.className = 'update-status';
-      els.updateStatus.innerHTML = '';
-    }
-
-    const hasRelease = !!data.version && ['available', 'downloading', 'verifying', 'ready', 'installing', 'error'].includes(phase);
-    const notesText = hasRelease ? String(data.notes || '').trim() : '';
-    const notesVisible = !!notesText;
-    if (notesVisible) {
-      els.updateNotes.hidden = false;
-      els.updateNotes.innerHTML = `
-        <div class="update-notes-head">
-          <span>v${esc(data.version)} 更新内容</span>
-          <span class="update-notes-date">${esc(String(data.publishedAt || '').slice(0, 10))}</span>
-        </div>
-        <div class="update-notes-body">${renderMarkdown(notesText)}</div>`;
-    } else {
-      els.updateNotes.hidden = true;
-      els.updateNotes.innerHTML = '';
-    }
-
-    const showProgress = ['downloading', 'verifying'].includes(phase);
-    if (showProgress) {
-      const total = Number(data.total || 0);
-      const done = Number(data.downloaded || 0);
-      const pct = phase === 'verifying' ? 100 : (total > 0 ? Math.min(100, Math.floor((done / total) * 100)) : (data.percent || 0));
-      els.updateProgressWrap.hidden = false;
-      els.updateProgressLabel.textContent = phase === 'verifying' ? '正在校验安装包' : '正在下载';
-      els.updateProgressPct.textContent = `${pct}%`;
-      els.updateProgressBar.style.width = `${pct}%`;
-      els.updateProgressBytes.textContent = phase === 'verifying'
-        ? formatSize(done || total)
-        : (total > 0 ? `${formatSize(done)} / ${formatSize(total)}` : formatSize(done));
-      els.updateCancelBtn.hidden = phase !== 'downloading';
-    } else {
-      els.updateProgressWrap.hidden = true;
-    }
-
-    const canDownload = (phase === 'available' || phase === 'error') && !!data.version && !!data.assetName;
-    const canInstall = phase === 'ready';
-    els.updateActions.hidden = !(canDownload || canInstall);
-    els.updateDownloadBtn.hidden = !canDownload;
-    els.updateDownloadBtn.innerHTML = `<svg class="icon"><use href="#i-download"/></svg><span>${phase === 'error' && data.downloaded > 0 ? '重新下载' : '下载并安装'}</span>`;
-    els.updateInstallBtn.hidden = !canInstall;
-    els.updateInstallBtn.disabled = phase === 'installing';
-
-    const showPlaceholder = !notesVisible && !showProgress;
-    els.updatePlaceholder.hidden = !showPlaceholder;
-    if (showPlaceholder) {
-      if (phase === 'checking') els.updatePlaceholder.textContent = '正在从 GitHub 获取最新版本信息…';
-      else if (phase === 'uptodate') els.updatePlaceholder.textContent = '当前已经是最新版本，有新版本时会在这里显示更新内容。';
-      else if (phase === 'available') els.updatePlaceholder.textContent = '这个版本没有附带更新说明，可以直接下载安装。';
-      else if (phase === 'ready' || phase === 'installing') els.updatePlaceholder.textContent = '安装包已准备好并通过校验，安装后应用会自动重启。';
-      else if (phase === 'error') els.updatePlaceholder.textContent = '可以重试检查更新，或者打开 GitHub 发布页手动下载。';
-      else els.updatePlaceholder.textContent = '点「检查更新」看看有没有新版本；发现新版本后会在右侧显示更新内容，并可直接下载安装。';
-    }
-  }
-
   function renderSettings() {
     if (!state) return;
     const c = state.config;
@@ -915,8 +736,8 @@
     els.switchAutoLaunch.setAttribute('aria-checked', state.settings.autoLaunch ? 'true' : 'false');
     els.switchNotifications.setAttribute('aria-checked', state.settings.notifications ? 'true' : 'false');
     els.historyCount.textContent = `${state.history.length} 条`;
-    els.aboutVersion.textContent = `版本 ${state.version || '0.15.20'}`;
-    els.versionCurrent.textContent = state.version || '0.15.20';
+    els.aboutVersion.textContent = `版本 ${state.version || '—'}`;
+    els.versionCurrent.textContent = state.version || '—';
     const platformLabel = state.platform === 'darwin' ? 'macOS' : (state.platform === 'win32' ? 'Windows' : (state.platform || '—'));
     els.versionPlatform.textContent = state.arch ? `${platformLabel} · ${state.arch}` : platformLabel;
 
@@ -925,24 +746,7 @@
     els.transferDirText.title = dir;
     els.transferDirBox.title = dir;
 
-    els.feedbackKinds.querySelectorAll('.chip').forEach((chip) => {
-      chip.classList.toggle('active', chip.dataset.kind === feedbackKind);
-    });
-    if (els.feedbackText.value !== feedbackText) els.feedbackText.value = feedbackText;
-    if (els.feedbackContact.value !== feedbackContact) els.feedbackContact.value = feedbackContact;
-    els.feedbackCount.textContent = `${feedbackText.length} / 1000`;
-    els.feedbackSendBtn.disabled = feedbackSending;
-    els.feedbackSendLabel.textContent = feedbackSending ? '发送中…' : '发送给作者';
-    if (feedbackResult && feedbackResult.message) {
-      els.feedbackMsg.hidden = false;
-      els.feedbackMsg.className = `feedback-msg ${feedbackResult.ok ? 'ok' : 'err'}`;
-      els.feedbackMsg.textContent = feedbackResult.message;
-    } else {
-      els.feedbackMsg.hidden = true;
-      els.feedbackMsg.textContent = '';
-    }
 
-    renderUpdate(updateState);
   }
 
   function renderDrawerIfOpen() {
@@ -987,7 +791,7 @@
     const meta = metaFor(msg.type);
     els.detailTypeBadge.className = `drawer-type ${meta.tone}`;
     els.detailTypeBadge.innerHTML = `<svg class="icon"><use href="#${meta.icon}"/></svg>${meta.label}`;
-    els.detailTitle.textContent = msg.title || 'AirBridge';
+    els.detailTitle.textContent = msg.title || 'Q';
 
     const source = msg.source && msg.source !== 'call' && msg.source !== 'test'
       ? msg.source
@@ -1160,55 +964,6 @@
 
   /* ------------------------------ 设置交互 ------------------------------ */
 
-  async function submitFeedback() {
-    if (feedbackSending) return;
-    const content = feedbackText.trim();
-    if (!content) {
-      feedbackResult = { ok: false, message: '先写一下想要的功能或问题' };
-      renderSettings();
-      return;
-    }
-    feedbackSending = true;
-    feedbackResult = null;
-    renderSettings();
-    const res = await window.airbridge.sendFeedback({ kind: feedbackKind, content, contact: feedbackContact.trim() });
-    feedbackSending = false;
-    if (res && res.ok) {
-      feedbackResult = { ok: true, message: '已发送给作者，感谢反馈' };
-      feedbackText = '';
-    } else {
-      feedbackResult = { ok: false, message: (res && res.error) || '发送失败，请稍后再试或改用邮件发送' };
-    }
-    renderSettings();
-  }
-
-  function openMailto() {
-    const subject = feedbackKind === 'app' ? '[AirBridge Desktop] 想请你做一个 App' : '[AirBridge Desktop] 期望功能';
-    const version = state ? state.version : '';
-    const platform = state ? `${state.platform} ${state.arch || ''}`.trim() : '';
-    const body = `${feedbackText.trim() || '（在这里写下你的想法）'}\n\n联系方式：${feedbackContact.trim() || '（未填写）'}\n\n---\nApp 版本：${version}\n运行平台：${platform}`;
-    window.airbridge.openExternal(`mailto:${AUTHOR_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`);
-  }
-
-  async function handleUpdateAction(action) {
-    if (action === 'update-download') {
-      updateState = { ...(updateState || {}), phase: 'downloading', downloaded: 0, percent: 0 };
-      renderUpdate(updateState);
-      const res = await window.airbridge.downloadUpdate();
-      if (res && res.state) updateState = res.state;
-      if (res && !res.ok && res.error && res.error !== '已取消下载') toast(res.error);
-      renderUpdate(updateState);
-    } else if (action === 'update-install') {
-      const res = await window.airbridge.installUpdate();
-      if (res && res.state) updateState = res.state;
-      if (res && !res.ok && res.error) toast(res.error);
-      renderUpdate(updateState);
-    } else if (action === 'update-open-release') {
-      const url = (updateState && updateState.htmlUrl) || RELEASES_URL;
-      window.airbridge.openExternal(url);
-    }
-  }
-
   function bindEvents() {
     els.navItems.forEach((btn) => {
       btn.addEventListener('click', () => switchView(btn.dataset.view));
@@ -1308,52 +1063,6 @@
         window.airbridge.openExternal(link.dataset.openUrl);
       }
     });
-    els.feedbackKinds.addEventListener('click', (e) => {
-      const chip = e.target.closest('.chip');
-      if (!chip) return;
-      feedbackKind = chip.dataset.kind === 'app' ? 'app' : 'feature';
-      renderSettings();
-    });
-    els.feedbackText.addEventListener('input', () => {
-      feedbackText = els.feedbackText.value.slice(0, 1000);
-      els.feedbackCount.textContent = `${feedbackText.length} / 1000`;
-      if (feedbackResult && !feedbackResult.ok) {
-        feedbackResult = null;
-        els.feedbackMsg.hidden = true;
-      }
-    });
-    els.feedbackContact.addEventListener('input', () => {
-      feedbackContact = els.feedbackContact.value;
-    });
-    els.feedbackSendBtn.addEventListener('click', submitFeedback);
-    els.feedbackMailBtn.addEventListener('click', openMailto);
-
-    els.openReleasesBtn.addEventListener('click', () => {
-      window.airbridge.openExternal(RELEASES_URL);
-    });
-    els.checkUpdateBtn.addEventListener('click', async () => {
-      updateState = { ...(updateState || {}), phase: 'checking' };
-      renderUpdate(updateState);
-      const res = await window.airbridge.checkUpdate();
-      if (res && res.state) updateState = res.state;
-      else if (res && res.error) toast(res.error);
-      renderUpdate(updateState);
-    });
-    els.updateDownloadBtn.addEventListener('click', () => handleUpdateAction('update-download'));
-    els.updateInstallBtn.addEventListener('click', () => handleUpdateAction('update-install'));
-    els.updateCard.addEventListener('click', (e) => {
-      const trigger = e.target.closest('[data-action]');
-      if (!trigger) return;
-      if (trigger.closest('#updateDownloadBtn') && trigger.closest('#updateDownloadBtn').disabled) return;
-      e.preventDefault();
-      handleUpdateAction(trigger.dataset.action);
-    });
-    els.updateCancelBtn.addEventListener('click', async () => {
-      const next = await window.airbridge.cancelUpdate();
-      if (next) updateState = next;
-      renderUpdate(updateState);
-    });
-
     els.closeDrawer.addEventListener('click', closeDrawer);
     els.drawerScrim.addEventListener('click', closeDrawer);
     els.copyDetailCode.addEventListener('click', () => {
@@ -1374,9 +1083,6 @@
     try {
       transferState = await window.airbridge.getTransferState();
     } catch (_) {}
-    try {
-      updateState = await window.airbridge.getUpdateState();
-    } catch (_) {}
     applyState(initial, true);
     window.airbridge.onState((next) => applyState(next, false));
     window.airbridge.onOpenMessage((id) => {
@@ -1390,10 +1096,7 @@
       transferState = next;
       if (currentView === 'transfer') renderTransfer();
     });
-    window.airbridge.onUpdate((next) => {
-      updateState = next;
-      if (currentView === 'settings') renderUpdate(next);
-    });
+
   }
 
   start();

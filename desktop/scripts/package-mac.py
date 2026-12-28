@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""把签名后的 AirBridge.app 和图文安装教程一起打成 macOS 分发包。
+"""把签名后的 Q.app 和图文安装教程一起打成 macOS 分发包。
 
 zip 由 Python 标准库写出：中文文件名带 UTF-8 标记（任何解压工具都不会乱码），
 保留 Electron Framework 内的符号链接，不携带 ._ AppleDouble 扩展属性文件。
@@ -25,7 +25,7 @@ def add_tutorial(zf, source_name, arcname):
     zf.writestr(info, data)
 
 
-def add_app(zf, app_dir, arc_root='AirBridge.app'):
+def add_app(zf, app_dir, arc_root='Q.app'):
     for dirpath, dirnames, filenames in os.walk(app_dir):
         dirnames.sort()
         filenames.sort()
@@ -44,10 +44,10 @@ def add_app(zf, app_dir, arc_root='AirBridge.app'):
 
 
 def package_arch(app_dir_name, arch):
-    app_dir = os.path.join(RELEASE, app_dir_name, 'AirBridge.app')
+    app_dir = os.path.join(RELEASE, app_dir_name, 'Q.app')
     if not os.path.isdir(app_dir):
         return
-    zip_path = os.path.join(RELEASE, f'AirBridge-Desktop-{VERSION}-mac-{arch}.zip')
+    zip_path = os.path.join(RELEASE, f'Q-Desktop-{VERSION}-mac-{arch}.zip')
     if os.path.exists(zip_path):
         os.remove(zip_path)
     with zipfile.ZipFile(zip_path, 'w', compression=zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
@@ -59,8 +59,8 @@ def package_arch(app_dir_name, arch):
         top = [n for n in names if '/' not in n]
         if '安装教程.html' not in top or '安装教程.txt' not in top:
             raise SystemExit(f'unexpected zip contents for {arch}: {top}')
-        if not any(n == 'AirBridge.app/Contents/MacOS/AirBridge' for n in names):
-            raise SystemExit(f'AirBridge executable missing in {arch} zip')
+        if not any(n == 'Q.app/Contents/MacOS/Q' for n in names):
+            raise SystemExit(f'Q executable missing in {arch} zip')
         links = [i for i in zf.infolist() if stat.S_ISLNK(i.external_attr >> 16)]
         print(f'[package-mac] {os.path.basename(zip_path)} {os.path.getsize(zip_path) / 1048576:.1f} MB, '
               f'entries={len(names)}, symlinks={len(links)}, tutorial_utf8={zf.getinfo("安装教程.html").flag_bits & 0x800 != 0}')

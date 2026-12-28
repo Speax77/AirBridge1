@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'">
-  <title>AirBridge</title>
+  <title>Q</title>
   <link rel="stylesheet" href="./styles.css">
 </head>
 <body>
@@ -54,10 +54,10 @@
     <aside class="sidebar">
       <div class="brand">
         <span class="brand-mark">
-          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 2.6 20.1 7.3v9.4L12 21.4 3.9 16.7V7.3L12 2.6Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><circle cx="12" cy="12" r="3.1" stroke="currentColor" stroke-width="1.7"/></svg>
+          <img src="./assets/q-icon.webp" alt="" width="36" height="36">
         </span>
         <span class="brand-copy">
-          <span class="brand-name">AirBridge</span>
+          <span class="brand-name">Q</span>
           <span class="brand-sub">Desktop</span>
         </span>
       </div>
@@ -127,7 +127,7 @@
                 <span class="empty-laptop"><svg class="icon"><use href="#i-laptop"/></svg></span>
               </div>
               <h3 id="emptyTitle">还没有消息</h3>
-              <p id="emptyText">用 AirBridge 扫描配对二维码后，备用机的短信、验证码和来电提醒会同步出现在这里。</p>
+              <p id="emptyText">用 Q 扫描配对二维码后，备用机的短信、验证码和来电提醒会同步出现在这里。</p>
               <button class="btn btn-primary" id="emptyPairBtn">
                 <svg class="icon"><use href="#i-qr"/></svg>
                 查看配对二维码
@@ -153,18 +153,18 @@
                 <span class="status-dot"></span>
                 <span id="qrStatusText">等待扫码</span>
               </div>
-              <p class="qr-caption" id="qrCaption">用 AirBridge 安卓端扫描这个二维码</p>
+              <p class="qr-caption" id="qrCaption">用 Q 安卓端扫描这个二维码</p>
             </div>
 
             <div class="pairing-copy">
               <p class="eyebrow">电脑端配对</p>
               <h2>扫一下，<br>电脑和主力机一起收。</h2>
-              <p class="lede">不用填服务器、主题或密码。打开 AirBridge 扫一下二维码，手机就会自动完成配对并开始向电脑转发。</p>
+              <p class="lede">不用填服务器、主题或密码。打开 Q 扫一下二维码，手机就会自动完成配对并开始向电脑转发。</p>
               <ol class="steps">
                 <li>
                   <span class="step-num">1</span>
                   <div>
-                    <strong>打开手机上的 AirBridge</strong>
+                    <strong>打开手机上的 Q</strong>
                     <span>底部进入「通道」，点开「电脑端」。</span>
                   </div>
                 </li>
@@ -226,7 +226,7 @@
                   <button class="switch" id="switchNotifications" role="switch" aria-label="桌面通知" aria-checked="false"><span></span></button>
                 </div>
                 <div class="card-spacer"></div>
-                <p class="settings-hint">关闭窗口后 AirBridge 会继续待在菜单栏 / 系统托盘里接收消息，退出请使用菜单里的「退出」。</p>
+                <p class="settings-hint">关闭窗口后 Q 会继续待在菜单栏 / 系统托盘里接收消息，退出请使用菜单里的「退出」。</p>
               </div>
 
               <div class="glass settings-card">
@@ -266,132 +266,33 @@
                 </button>
               </div>
 
-              <div class="glass settings-card wide" id="updateCard">
-                <div class="card-head-row">
-                  <div class="card-title">版本与更新</div>
-                  <span class="soft-pill" id="aboutVersion">版本 0.15.20</span>
-                </div>
-                <div class="update-layout">
-                  <div class="update-left">
-                    <div class="info-rows">
-                      <div class="info-row"><span>当前版本</span><strong id="versionCurrent">0.15.20</strong></div>
-                      <div class="info-row"><span>运行平台</span><strong id="versionPlatform">—</strong></div>
-                      <div class="info-row"><span>更新来源</span><strong>GitHub Release</strong></div>
-                    </div>
-                    <div class="row-actions">
-                      <button class="btn btn-primary" id="checkUpdateBtn">
-                        <svg class="icon"><use href="#i-refresh"/></svg>
-                        <span id="checkUpdateLabel">检查更新</span>
-                      </button>
-                      <button class="btn btn-secondary" id="openReleasesBtn">
-                        <svg class="icon"><use href="#i-external"/></svg>
-                        GitHub 发布页
-                      </button>
-                    </div>
-                    <div class="update-status" id="updateStatus" hidden></div>
-                  </div>
-                  <div class="update-right">
-                    <div class="update-placeholder" id="updatePlaceholder">点「检查更新」看看有没有新版本；发现新版本后会在右侧显示更新内容，并可直接下载安装。</div>
-                    <div class="update-notes" id="updateNotes" hidden></div>
-                    <div class="update-progress" id="updateProgressWrap" hidden>
-                      <div class="update-progress-head">
-                        <span id="updateProgressLabel">正在下载…</span>
-                        <span id="updateProgressPct">0%</span>
-                      </div>
-                      <div class="progress-track"><i id="updateProgressBar"></i></div>
-                      <div class="update-progress-foot">
-                        <span id="updateProgressBytes"></span>
-                        <button class="btn btn-ghost small" id="updateCancelBtn">取消下载</button>
-                      </div>
-                    </div>
-                    <div class="row-actions update-actions" id="updateActions" hidden>
-                      <button class="btn btn-primary" id="updateDownloadBtn">
-                        <svg class="icon"><use href="#i-download"/></svg>
-                        <span>下载并安装</span>
-                      </button>
-                      <button class="btn btn-primary" id="updateInstallBtn" hidden>
-                        <svg class="icon"><use href="#i-refresh"/></svg>
-                        <span>重启并安装</span>
-                      </button>
-                    </div>
-                  </div>
-                </div>
-                <p class="settings-hint">直接在本机下载并校验安装包，确认无误后自动替换并重启。更新只通过官方 GitHub Release 分发。</p>
-              </div>
-
               <div class="glass settings-card wide" id="authorCard">
-                <div class="author-top">
-                  <div class="author-head">
-                    <span class="author-avatar">M</span>
-                    <div class="author-copy">
-                      <strong>mixsad</strong>
-                      <span>AirBridge 的作者，独立开发者</span>
-                    </div>
-                  </div>
-                  <div class="author-links">
-                    <button class="link-row" data-open-url="https://github.com/mixsad/AirBridge" title="在 GitHub 查看开源项目">
-                      <svg class="icon"><use href="#i-code"/></svg>
-                      <span>开源项目</span>
-                      <svg class="icon arrow"><use href="#i-external"/></svg>
-                    </button>
-                    <button class="link-row" data-open-url="https://github.com/mixsad" title="GitHub 主页">
-                      <svg class="icon"><use href="#i-github"/></svg>
-                      <span>GitHub 主页</span>
-                      <svg class="icon arrow"><use href="#i-external"/></svg>
-                    </button>
-                    <button class="link-row" data-open-url="https://github.com/mixsad/AirBridge/issues" title="问题反馈">
-                      <svg class="icon"><use href="#i-bug"/></svg>
-                      <span>问题反馈</span>
-                      <svg class="icon arrow"><use href="#i-external"/></svg>
-                    </button>
-                  </div>
+                <div class="card-head-row">
+                  <div class="card-title">关于 Q Desktop</div>
+                  <span class="soft-pill" id="aboutVersion">版本 —</span>
                 </div>
-
-                <div class="author-panels">
-                  <div class="author-panel" id="contactPanel">
-                    <div class="panel-title">
-                      <svg class="icon"><use href="#i-messages"/></svg>
-                      联系作者
-                    </div>
-                    <p class="panel-desc">想要什么功能、遇到什么问题，都可以直接写给作者。</p>
-                    <div class="contact-chips" id="feedbackKinds">
-                      <button class="chip active" data-kind="feature">期望功能</button>
-                      <button class="chip" data-kind="app">定制 App</button>
-                    </div>
-                    <label class="field">
-                      <span>想要什么</span>
-                      <textarea id="feedbackText" class="glass-textarea" rows="3" maxlength="1000" placeholder="例如：希望电脑端也能定时静默接收消息"></textarea>
-                    </label>
-                    <div class="field-foot"><span id="feedbackCount">0 / 1000</span></div>
-                    <label class="field">
-                      <span>联系方式（可选）</span>
-                      <input id="feedbackContact" class="glass-input" type="text" maxlength="120" placeholder="邮箱或微信，方便追问">
-                    </label>
-                    <div class="row-actions">
-                      <button class="btn btn-primary" id="feedbackSendBtn">
-                        <svg class="icon"><use href="#i-arrow"/></svg>
-                        <span id="feedbackSendLabel">发送给作者</span>
-                      </button>
-                      <button class="btn btn-secondary" id="feedbackMailBtn">
-                        <svg class="icon"><use href="#i-messages"/></svg>
-                        用邮件发送
-                      </button>
-                    </div>
-                    <div class="feedback-msg" id="feedbackMsg" hidden></div>
-                  </div>
-
-                  <div class="author-panel donate-panel" id="donatePanel">
-                    <div class="panel-title center">
-                      <svg class="icon"><use href="#i-heart"/></svg>
-                      打赏作者
-                    </div>
-                    <p class="panel-desc center">如果软件能帮助到你，或者觉得还不错的话，可以给作者一点支持，感激不尽。</p>
-                    <div class="donate-qr">
-                      <img src="./assets/tip_wechat.png" width="188" height="188" alt="微信赞赏码" draggable="false">
-                    </div>
-                    <p class="donate-caption">打开微信扫一扫，扫描上方赞赏码</p>
-                  </div>
+                <div class="info-rows">
+                  <div class="info-row"><span>当前版本</span><strong id="versionCurrent">—</strong></div>
+                  <div class="info-row"><span>运行平台</span><strong id="versionPlatform">—</strong></div>
+                  <div class="info-row"><span>原项目及作者</span><strong>AirBridge / mixsad</strong></div>
                 </div>
+                <div class="author-links">
+                  <button class="link-row" data-open-url="https://github.com/Speax77/AirBridge1">
+                    <svg class="icon"><use href="#i-code"/></svg>
+                    <span>Q 源码仓库</span>
+                    <svg class="icon arrow"><use href="#i-external"/></svg>
+                  </button>
+                  <button class="link-row" data-open-url="https://github.com/mixsad/AirBridge">
+                    <svg class="icon"><use href="#i-github"/></svg>
+                    <span>原项目源码</span>
+                    <svg class="icon arrow"><use href="#i-external"/></svg>
+                  </button>
+                  <button class="link-row" data-open-url="https://polyformproject.org/licenses/noncommercial/1.0.0/">
+                    <svg class="icon"><use href="#i-external"/></svg>
+                    <span>许可协议</span>
+                  </button>
+                </div>
+                <p class="settings-hint">PolyForm Noncommercial 1.0.0 · 仅限非商业用途，保留原作者版权与许可。版本更新暂未启用。</p>
               </div>
             </div>
           </div>
