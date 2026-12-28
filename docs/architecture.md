@@ -1,3 +1,5 @@
+> 本文是 AirBridge v0.15.22 的历史文档，仅作原项目参考，不代表 Q 当前功能或 UI。Q 请查看 [README](../README.md)、[PLAN](../PLAN.md) 和 [TESTING](../TESTING.md)。
+
 # 架构与设计
 
 ## 模块划分

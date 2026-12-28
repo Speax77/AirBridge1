@@ -278,7 +278,7 @@ private fun CallNotificationPreview(
             Column(Modifier.weight(1f)) {
                 Text("未接来电", style = MaterialTheme.typography.titleSmall)
                 Text(
-                    "AirBridge · 现在",
+                    "Q · 现在",
                     style = MaterialTheme.typography.labelSmall,
                     color = mutedTextColor()
                 )

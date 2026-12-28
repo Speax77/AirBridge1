@@ -16,7 +16,7 @@ class NtfySender : Sender {
 
     override val id = "ntfy"
     override val displayName = "ntfy"
-    override val description = "ntfy.sh 或自建服务；安卓接收端用 AirBridge 自带的接收模式"
+    override val description = "ntfy.sh 或自建服务；安卓接收端用 Q 自带的接收模式"
 
     override fun params() = listOf(
         ParamSpec("server", "服务器地址", "留空默认填写 https://ntfy.sh", required = false),
@@ -28,7 +28,7 @@ class NtfySender : Sender {
         if (paramKey == "topic") NtfyTopic.normalize(value) else value.trim()
 
     override fun guide() = listOf(
-        GuideStep("接收端是安卓：在 AirBridge 的「接收」页填同一台服务器和同一个主题，打开接收模式，不用另装 ntfy。"),
+        GuideStep("接收端是安卓：在 Q 的「接收」页填同一台服务器和同一个主题，打开接收模式，不用另装 ntfy。"),
         GuideStep(
             "接收端是 iPhone：在 App Store 装 ntfy，或在 F-Droid 装。",
             "官方文档",
@@ -56,7 +56,7 @@ class NtfySender : Sender {
                 }.ifBlank { "[图片]" }
                 val headers = buildMap {
                     put("Filename", imageUploadName(image))
-                    put("Title", headerText(event.title.ifBlank { "AirBridge" }))
+                    put("Title", headerText(event.title.ifBlank { "Q" }))
                     put("Message", headerText(caption))
                     put("Priority", if (urgent) "4" else "3")
                     put(
@@ -101,7 +101,7 @@ class NtfySender : Sender {
             // ntfy 会把空消息替换成 "triggered"，标题型通知没有正文时给个占位
             put("message", body)
             put("priority", if (urgent) 4 else 3)
-            // 类型标签让 AirBridge 接收端知道这是短信、通知还是来电；
+            // 类型标签让 Q 接收端知道这是短信、通知还是来电；
             // 普通 ntfy 客户端会把它当普通标签显示，不影响阅读。
             put("tags", buildJsonArray {
                 add(JsonPrimitive("airbridge"))
@@ -117,7 +117,7 @@ class NtfySender : Sender {
 
     /** ntfy 的标题/正文放在请求头里，非 ASCII 需要用 RFC 2047 编码。 */
     private fun headerText(raw: String): String {
-        val oneLine = raw.replace(Regex("[\\r\\n]+"), " ").trim().ifEmpty { "AirBridge" }
+        val oneLine = raw.replace(Regex("[\\r\\n]+"), " ").trim().ifEmpty { "Q" }
         if (oneLine.all { it.code in 32..126 }) return oneLine
         val encoded = Base64.encodeToString(oneLine.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
         return "=?UTF-8?B?$encoded?="

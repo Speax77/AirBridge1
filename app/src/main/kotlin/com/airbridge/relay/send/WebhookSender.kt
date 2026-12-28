@@ -24,7 +24,7 @@ class WebhookSender : Sender {
     )
 
     override fun guide() = listOf(
-        GuideStep("准备一个 https 地址，AirBridge 会往它 POST JSON。"),
+        GuideStep("准备一个 https 地址，Q 会往它 POST JSON。"),
         GuideStep("填到「URL」；想校验来源就填「签名密钥」。"),
         GuideStep("点「测试」，看你的服务有没有收到。")
     )
@@ -50,7 +50,7 @@ class WebhookSender : Sender {
             val urgent = event.code != null || event.type == EventType.CALL || event.type == EventType.MISSED_CALL
             body = buildJsonObject {
                 put("device_key", barkKey)
-                put("title", event.title.ifBlank { "AirBridge" })
+                put("title", event.title.ifBlank { "Q" })
                 put(
                     "body",
                     withImageMarker(

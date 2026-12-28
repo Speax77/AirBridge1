@@ -12,7 +12,7 @@ import java.io.FileOutputStream
 import java.io.FilterOutputStream
 import java.io.OutputStream
 
-/** 接收 iPhone 上传的文件：Android 10+ 走 MediaStore 存到「下载 / AirBridge」，旧系统走公共下载目录。 */
+/** 接收 iPhone 上传的文件：Android 10+ 走 MediaStore 存到「下载 / Q」，旧系统走公共下载目录。 */
 object TransferStorage {
 
     data class Saved(
@@ -62,7 +62,7 @@ object TransferStorage {
         val values = ContentValues().apply {
             put(MediaStore.Downloads.DISPLAY_NAME, name)
             put(MediaStore.Downloads.MIME_TYPE, mime)
-            put(MediaStore.Downloads.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/AirBridge")
+            put(MediaStore.Downloads.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/Q")
             put(MediaStore.Downloads.IS_PENDING, 1)
         }
         val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
@@ -83,7 +83,7 @@ object TransferStorage {
                 Saved(
                     name = name,
                     size = size,
-                    path = "下载/AirBridge/$name",
+                    path = "下载/Q/$name",
                     uri = uri.toString()
                 )
             }
@@ -96,9 +96,9 @@ object TransferStorage {
             android.Manifest.permission.WRITE_EXTERNAL_STORAGE
         ) == android.content.pm.PackageManager.PERMISSION_GRANTED
         val baseDir = if (granted) {
-            File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "AirBridge")
+            File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "Q")
         } else {
-            File(context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: context.filesDir, "AirBridge")
+            File(context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: context.filesDir, "Q")
         }
         if (!baseDir.exists() && !baseDir.mkdirs()) throw IllegalStateException("无法创建保存目录")
         val file = uniqueFile(baseDir, name)

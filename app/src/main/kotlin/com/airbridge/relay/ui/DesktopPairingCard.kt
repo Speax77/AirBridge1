@@ -42,7 +42,7 @@ fun DesktopPairingCard(
 ) {
     val context = LocalContext.current
     val paired = params["topic"].orEmpty().isNotBlank() && params["key"].orEmpty().isNotBlank()
-    val desktopName = params["name"].orEmpty().ifBlank { "AirBridge Desktop" }
+    val desktopName = params["name"].orEmpty().ifBlank { "Q Desktop" }
     var showScanner by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
 
@@ -82,7 +82,7 @@ fun DesktopPairingCard(
                     style = MaterialTheme.typography.titleSmall
                 )
                 Text(
-                    if (paired) desktopName else "在电脑上打开 AirBridge 桌面端，扫描屏幕上的二维码。",
+                    if (paired) desktopName else "在电脑上打开 Q 桌面端，扫描屏幕上的二维码。",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -112,7 +112,7 @@ fun DesktopPairingCard(
             onScanned = { raw ->
                 val pairing = DesktopPairing.parse(raw)
                 if (pairing == null) {
-                    error = "二维码无效，请确认扫描的是 AirBridge 桌面端的配对码"
+                    error = "二维码无效，请确认扫描的是 Q 桌面端的配对码"
                     showScanner = false
                 } else {
                     error = null
@@ -121,7 +121,7 @@ fun DesktopPairingCard(
                 }
             },
             title = "对准电脑屏幕上的二维码",
-            hint = "打开电脑上的 AirBridge 桌面端，扫描屏幕上的配对码"
+            hint = "打开电脑上的 Q 桌面端，扫描屏幕上的配对码"
         )
     }
 }

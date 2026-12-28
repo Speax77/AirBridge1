@@ -224,7 +224,7 @@ fun HarmonyBackgroundGuide(
         }
         Spacer(Modifier.height(10.dp))
         Text(
-            "按下面 3 步放行后台；设置完回到 AirBridge，状态页显示「运行中」即可。",
+            "按下面 3 步放行后台；设置完回到 Q，状态页显示「运行中」即可。",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -284,7 +284,7 @@ private fun HarmonySteps(
         HarmonyStepCard(
             number = "1",
             title = "启动管理设为手动",
-            body = "设置 → 应用和服务 → 应用启动管理 → AirBridge：关闭「自动管理」，打开允许自启动、允许关联启动、允许后台活动。"
+            body = "设置 → 应用和服务 → 应用启动管理 → Q：关闭「自动管理」，打开允许自启动、允许关联启动、允许后台活动。"
         ) {
             HarmonyActionChip("打开启动管理", Icons.Rounded.OpenInNew, onOpenAutoStart)
         }
@@ -320,7 +320,7 @@ private fun HarmonySteps(
         HarmonyStepCard(
             number = "3",
             title = "最近任务锁定",
-            body = "打开最近任务，下拉 AirBridge 卡片加锁；鸿蒙上建议不要开启「隐藏后台」，否则无法锁定。"
+            body = "打开最近任务，下拉 Q 卡片加锁；鸿蒙上建议不要开启「隐藏后台」，否则无法锁定。"
         )
     }
 }
@@ -417,7 +417,7 @@ private fun HarmonyTip() {
         )
         Spacer(Modifier.width(8.dp))
         Text(
-            "如果仍然掉服务：手机管家 → 清理加速 → 把 AirBridge 加入白名单。",
+            "如果仍然掉服务：手机管家 → 清理加速 → 把 Q 加入白名单。",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )

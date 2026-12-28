@@ -604,7 +604,7 @@ private fun ReceiverGuideSheet(onDismiss: () -> Unit) {
             Box(Modifier.revealOnEnter(1)) {
                 GuideStepRow(
                     1,
-                    GuideStep("另一台手机装 AirBridge，在「通道」里启用 ntfy，填好服务器和主题。")
+                    GuideStep("另一台手机装 Q，在「通道」里启用 ntfy，填好服务器和主题。")
                 )
             }
             Box(Modifier.revealOnEnter(2)) {

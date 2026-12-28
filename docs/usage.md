@@ -1,3 +1,5 @@
+> 本文是 AirBridge v0.15.22 的历史文档，仅作原项目参考，不代表 Q 当前功能或 UI。Q 请查看 [README](../README.md)、[PLAN](../PLAN.md) 和 [TESTING](../TESTING.md)。
+
 # 使用与验证
 
 ## 旧版 Android
@@ -242,7 +244,7 @@ AirBridge 自带 ntfy 接收端，接收手机不用再装别的 App。
   服务没配置或发送失败时，可以点「用邮件发送」，正文和版本信息会自动填好。
 
 反馈只会附带 App 版本、机型和系统版本，不会包含短信或通知内容。
-自己构建时，反馈服务端点的配置方式见 [feedback-worker/README.md](../feedback-worker/README.md)。
+自己构建时，反馈服务端点的配置方式见 原项目历史源码中的 feedback-worker（Q 已移除）。
 
 ## 呼叫转移
 

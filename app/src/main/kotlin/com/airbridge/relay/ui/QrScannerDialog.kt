@@ -60,7 +60,7 @@ fun QrScannerDialog(
     onDismiss: () -> Unit,
     onScanned: (String) -> Unit,
     title: String = "对准另一台手机上的二维码",
-    hint: String = "iPhone 用相机扫码直接打开浏览器；安卓用 AirBridge 扫码进入传输页"
+    hint: String = "iPhone 用相机扫码直接打开浏览器；安卓用 Q 扫码进入传输页"
 ) {
     Dialog(
         onDismissRequest = onDismiss,

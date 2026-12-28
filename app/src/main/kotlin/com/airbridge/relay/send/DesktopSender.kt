@@ -15,7 +15,7 @@ import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
 
 /**
- * AirBridge 桌面端通道：手机端把消息做成加密 JSON，再通过 ntfy 公共主题转发。
+ * Q 桌面端通道：手机端把消息做成加密 JSON，再通过 ntfy 公共主题转发。
  * 电脑端用同一个配对密钥解密，ntfy 只能看到密文。
  */
 class DesktopSender : Sender {
@@ -27,7 +27,7 @@ class DesktopSender : Sender {
     override fun params(): List<ParamSpec> = emptyList()
 
     override fun guide() = listOf(
-        GuideStep("在电脑上打开 AirBridge 桌面端，页面会显示二维码。"),
+        GuideStep("在电脑上打开 Q 桌面端，页面会显示二维码。"),
         GuideStep("点下方「扫码配对」，对准电脑屏幕上的二维码。")
     )
 
@@ -68,7 +68,7 @@ class DesktopSender : Sender {
         // ntfy 只看到随机主题和密文；标题、优先级和标签都不携带真实内容。
         val payload = buildJsonObject {
             put("topic", topic)
-            put("title", "AirBridge")
+            put("title", "Q")
             put("message", envelope)
             put("priority", 3)
             put("tags", buildJsonArray { add(JsonPrimitive("airbridge")) })

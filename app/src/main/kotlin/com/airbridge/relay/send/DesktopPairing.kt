@@ -28,7 +28,7 @@ data class DesktopPairing(
         put("server", server.trimEnd('/'))
         put("topic", topic)
         put("key", key)
-        put("name", name.ifBlank { "AirBridge Desktop" })
+        put("name", name.ifBlank { "Q Desktop" })
         put("pairedAt", System.currentTimeMillis().toString())
         if (token.isNotBlank()) put("token", token)
     }

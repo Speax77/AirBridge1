@@ -65,7 +65,7 @@ fun pickTime(context: Context, currentMinute: Int, onPicked: (Int) -> Unit) {
 fun testEvent(): RelayEvent = RelayEvent(
     EventType.TEST,
     "test",
-    "AirBridge 测试",
+    "Q 测试",
     "如果你收到这条推送，说明通道可用。"
 )
 

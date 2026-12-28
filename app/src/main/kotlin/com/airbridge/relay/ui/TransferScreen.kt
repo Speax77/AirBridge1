@@ -79,7 +79,7 @@ import kotlinx.coroutines.isActive
 /**
  * 局域网传输：开启后出示二维码，另一台手机扫码即可双向传文件。
  *
- * 对方用 iPhone 相机扫码直接打开浏览器页面；安卓用 AirBridge 的「扫码连接」或
+ * 对方用 iPhone 相机扫码直接打开浏览器页面；安卓用 Q 的「扫码连接」或
  * 深链直接进入本页的接收模式，配对成功后上传、下载都在 App 内完成。
  */
 @Composable
@@ -277,7 +277,7 @@ fun TransferScreen(
                     if (outbox.isEmpty()) {
                         GlassCard(padding = PaddingValues(horizontal = 16.dp, vertical = 16.dp)) {
                             Text(
-                                "点右上角「选择文件」，选中的文件会自动发送到对方手机，保存到对方的「下载 / AirBridge」。",
+                                "点右上角「选择文件」，选中的文件会自动发送到对方手机，保存到对方的「下载 / Q」。",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = mutedTextColor()
                             )
@@ -331,7 +331,7 @@ fun TransferScreen(
                     if (client.files.isEmpty()) {
                         GlassCard(padding = PaddingValues(horizontal = 16.dp, vertical = 16.dp)) {
                             Text(
-                                "对方还没有共享文件。让对方在 AirBridge「传输」页选择文件后，点右上角「刷新」。",
+                                "对方还没有共享文件。让对方在 Q「传输」页选择文件后，点右上角「刷新」。",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = mutedTextColor()
                             )
@@ -371,7 +371,7 @@ fun TransferScreen(
                 if (link == null) {
                     Toast.makeText(
                         latestContext.applicationContext,
-                        com.airbridge.relay.i18n.AppLanguage.translate("没有识别到 AirBridge 的传输二维码，请重试"),
+                        com.airbridge.relay.i18n.AppLanguage.translate("没有识别到 Q 的传输二维码，请重试"),
                         Toast.LENGTH_SHORT
                     ).show()
                 } else {
@@ -456,7 +456,7 @@ private fun hostReceivedSection(
         if (receivedFiles.isEmpty() && uploadProgress == null) {
             GlassCard(padding = PaddingValues(horizontal = 16.dp, vertical = 16.dp)) {
                 Text(
-                    "文件保存到「下载 / AirBridge」",
+                    "文件保存到「下载 / Q」",
                     style = MaterialTheme.typography.bodySmall,
                     color = mutedTextColor()
                 )
@@ -558,7 +558,7 @@ private fun HostHero(
                     )
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        "安卓手机用 AirBridge「扫码连接」；iPhone 用相机扫码，会直接打开浏览器页面。",
+                        "安卓手机用 Q「扫码连接」；iPhone 用相机扫码，会直接打开浏览器页面。",
                         style = MaterialTheme.typography.bodySmall,
                         color = mutedTextColor(),
                         textAlign = TextAlign.Center

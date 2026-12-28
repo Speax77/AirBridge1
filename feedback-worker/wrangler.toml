@@ -1,8 +1,0 @@
-name = "airbridge-feedback"
-main = "src/index.js"
-compatibility_date = "2026-01-01"
-
-# Bark 的 Device Key 不是明文配置，用 `wrangler secret put BARK_DEVICE_KEY` 存。
-# 自建 Bark 服务时改 BARK_SERVER，例如 https://bark.example.com。
-[vars]
-BARK_SERVER = "https://api.day.app"
