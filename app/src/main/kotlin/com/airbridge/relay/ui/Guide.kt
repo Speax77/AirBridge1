@@ -50,7 +50,6 @@ import androidx.compose.material.icons.rounded.CallEnd
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ExpandMore
-import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.VisibilityOff
@@ -84,7 +83,6 @@ import com.airbridge.relay.core.AppGraph
 import com.airbridge.relay.core.Relay
 import com.airbridge.relay.data.CallForwardConfig
 import com.airbridge.relay.data.ChannelConfig
-import com.airbridge.relay.i18n.AppLanguage
 import com.airbridge.relay.send.BarkSender
 import com.airbridge.relay.send.GuideStep
 import com.airbridge.relay.send.NtfySender
@@ -175,8 +173,7 @@ fun rememberSetupState(snapshot: Perms.Snapshot, revision: Long): SetupState =
 internal class GuideNavigation(
     val step: MutableState<SetupStep>,
     val role: MutableState<DeviceRole?>,
-    val intro: MutableState<Boolean>,
-    val language: MutableState<Boolean>
+    val intro: MutableState<Boolean>
 ) {
     fun back() {
         if (intro.value) intro.value = false
@@ -189,8 +186,7 @@ internal fun rememberGuideNavigation(): GuideNavigation {
     val step = rememberSaveable { mutableStateOf(SetupStep.WELCOME) }
     val role = rememberSaveable { mutableStateOf<DeviceRole?>(null) }
     val intro = rememberSaveable { mutableStateOf(false) }
-    val language = rememberSaveable { mutableStateOf(false) }
-    return remember { GuideNavigation(step, role, intro, language) }
+    return remember { GuideNavigation(step, role, intro) }
 }
 
 @Composable
@@ -215,8 +211,6 @@ internal fun GuideScreen(nav: GuideNavigation, onFinish: () -> Unit) {
     }
     // 接收端在进入主界面之前先看一页发送端 ntfy 的简短说明
     var receiverIntro by nav.intro
-    var showLanguage by nav.language
-    val language = AppLanguage.current
     val index = steps.indexOf(step)
 
     // 通道测试失败时不让"下一步"变成主按钮，避免测试没通过就糊里糊涂往下走
@@ -372,17 +366,7 @@ internal fun GuideScreen(nav: GuideNavigation, onFinish: () -> Unit) {
         }
     }
 
-    if (showLanguage) {
-        LanguageSheet(
-            current = language,
-            onSelect = { code ->
-                AppGraph.settings.updateLanguage(code)
-                AppLanguage.set(context, code)
-                showLanguage = false
-            },
-            onDismiss = { showLanguage = false }
-        )
-    }
+
 }
 
 /** 选了接收端后的简短引导：提醒发送端安卓也要选 ntfy 并填同一套服务器和主题。 */
@@ -424,7 +408,6 @@ private fun ReceiverIntroStep() {
 internal fun GuideHeader(nav: GuideNavigation) {
     val index = if (nav.intro.value) 1 else nav.step.value.ordinal
     val total = if (nav.intro.value || nav.role.value == DeviceRole.RECEIVER) 2 else SetupStep.entries.size
-    val language = AppLanguage.current
     Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
         if (index == 0) Wordmark() else {
             Box(Modifier.size(44.dp).pressFade(onClick = nav::back), contentAlignment = Alignment.CenterStart) {
@@ -433,12 +416,7 @@ internal fun GuideHeader(nav: GuideNavigation) {
             Text("0${index+1}   /   0$total", style = MaterialTheme.typography.labelMedium, color = mutedTextColor())
         }
         Spacer(Modifier.weight(1f))
-        Row(Modifier.pressFade { nav.language.value = true }.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Rounded.Language, "切换语言", tint = mutedTextColor(), modifier = Modifier.size(17.dp))
-            Spacer(Modifier.width(6.dp))
-            Text(AppLanguage.displayName(language), style = MaterialTheme.typography.labelMedium,
-                color = mutedTextColor(), localize = false)
-        }
+
     }
 }
 
@@ -937,7 +915,7 @@ private fun BarkChannelStep(onTestResult: (Boolean?) -> Unit) {
         Text("其他通道", style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(6.dp))
         Text(
-            "飞书、企业微信、钉钉、Telegram、ntfy、邮箱、自定义 Webhook 都可以，进应用后在「通道」页配置。",
+            "ntfy、邮箱、自定义 Webhook 都可以，进应用后在「通道」页配置。",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -1051,7 +1029,7 @@ private fun NtfyChannelStep(onTestResult: (Boolean?) -> Unit) {
         Text("其他通道", style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(6.dp))
         Text(
-            "也可以改用 Bark、飞书、企业微信、钉钉、Telegram、邮箱或自定义 Webhook，进应用后在「通道」页配置。",
+            "也可以改用 Bark、邮箱或自定义 Webhook，进应用后在「通道」页配置。",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )

@@ -23,7 +23,6 @@ class AirBridgeApp : Application() {
         super.onCreate()
         AppGraph.init(this)
         LanNetwork.init(this)
-        AppLanguage.init(this, AppGraph.settings.language)
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) createChannels()
         FlushScheduler.periodic(this)
