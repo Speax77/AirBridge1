@@ -8,7 +8,10 @@ import com.airbridge.relay.data.toEvent
 import com.airbridge.relay.send.SendResult
 import com.airbridge.relay.send.SenderRegistry
 import com.airbridge.relay.util.Notify
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -28,50 +31,77 @@ object MessageQueue {
      * 发送所有待发消息。返回 true 表示没有需要重试的消息。
      * 已成功的通道会记录在消息上，重试时只补发失败的通道，避免重复推送。
      */
-    suspend fun flush(context: Context): Boolean = mutex.withLock {
-        val dao = AppDatabase.get(context).messageDao()
-        val senders = SenderRegistry.enabled(AppGraph.settings)
-        // 暂停期间连队列里已有的也不发，恢复后再补
-        if (senders.isEmpty() || AppGraph.settings.rules.paused) return@withLock true
+    suspend fun flush(context: Context, testId: Long? = null): Boolean = withContext(Dispatchers.IO) {
+        mutex.withLock {
+            val dao = AppDatabase.get(context).messageDao()
+            val settings = AppGraph.settings
+            if (settings.receiverRole || settings.rules.paused || (!settings.listening && testId == null)) return@withLock true
+            val testOnly = if (settings.listening) null else testId
+            val throughId = dao.lastPendingId()
+            var afterId = 0L
+            var stuckCount = 0
+            var lastError: String? = null
+            while (afterId < throughId) {
+                val batch = dao.pending(afterId, throughId, testOnly, BATCH_SIZE)
+                if (batch.isEmpty()) break
+                for (message in batch) {
+                    currentCoroutineContext().ensureActive()
+                    if (!canSend(message, testId)) return@withLock true
+                    val senders = SenderRegistry.enabled(settings)
+                    if (senders.isEmpty()) return@withLock true
+                    val done = message.sentChannels.split(',').filter { it.isNotBlank() }.toMutableSet()
+                    var error: String? = null
+                    for (sender in senders.filter { it.id !in done }) {
+                        if (!canSend(message, testId)) return@withLock true
+                        val config = settings.channel(sender.id)
+                        if (!config.enabled || !sender.isConfigured(config)) return@withLock true
+                        val result = try {
+                            sender.send(context, message.toEvent(), config)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            SendResult.Err(e.message ?: e.javaClass.simpleName)
+                        }
+                        when (result) {
+                            is SendResult.Ok -> {
+                                done += sender.id
+                                dao.checkpointChannels(message.id, done.joinToString(","))
+                            }
+                            is SendResult.Err -> error = "${sender.displayName}: ${result.message}"
+                        }
+                    }
 
-        var stuckCount = 0
-        var lastError: String? = null
-        for (message in dao.pending(BATCH_SIZE)) {
-            val done = message.sentChannels.split(',').filter { it.isNotBlank() }.toMutableSet()
-            var error: String? = null
-            for (sender in senders.filter { it.id !in done }) {
-                val result = runCatching {
-                    sender.send(context, message.toEvent(), AppGraph.settings.channel(sender.id))
-                }.getOrElse { SendResult.Err(it.message ?: it.javaClass.simpleName) }
-                when (result) {
-                    is SendResult.Ok -> done += sender.id
-                    is SendResult.Err -> error = "${sender.displayName}: ${result.message}"
+                    val attempts = message.attempts + 1
+                    val channels = done.joinToString(",")
+                    when {
+                        senders.all { it.id in done } -> dao.updateResult(
+                            message.id, MessageEntity.STATUS_SENT, attempts, null, System.currentTimeMillis(), channels
+                        )
+                        attempts >= MAX_ATTEMPTS -> dao.updateResult(
+                            message.id, MessageEntity.STATUS_FAILED, attempts, error, null, channels
+                        )
+                        else -> {
+                            dao.updateResult(message.id, MessageEntity.STATUS_PENDING, attempts, error, null, channels)
+                            stuckCount++
+                            lastError = error
+                        }
+                    }
                 }
+                afterId = batch.last().id
             }
 
-            val attempts = message.attempts + 1
-            val channels = done.joinToString(",")
-            when {
-                senders.all { it.id in done } -> dao.updateResult(
-                    message.id, MessageEntity.STATUS_SENT, attempts, null, System.currentTimeMillis(), channels
-                )
-                attempts >= MAX_ATTEMPTS -> dao.updateResult(
-                    message.id, MessageEntity.STATUS_FAILED, attempts, error, null, channels
-                )
-                else -> {
-                    dao.updateResult(message.id, MessageEntity.STATUS_PENDING, attempts, error, null, channels)
-                    stuckCount++
-                    lastError = error
-                }
-            }
+            val cutoff = System.currentTimeMillis() - RETENTION_MILLIS
+            dao.purge(cutoff)
+            com.airbridge.relay.util.ImageStore.purgeDir(context, com.airbridge.relay.util.ImageStore.sendDir(context), cutoff)
+            if (stuckCount > 0) Notify.stuck(context, stuckCount, lastError)
+            else if (dao.pendingCountNow() == 0) Notify.clear(context)
+            testOnly != null || dao.pendingCountNow() == 0
         }
+    }
 
-        val cutoff = System.currentTimeMillis() - RETENTION_MILLIS
-        dao.purge(cutoff)
-        com.airbridge.relay.util.ImageStore.purgeDir(context, com.airbridge.relay.util.ImageStore.sendDir(context), cutoff)
-
-        // 发不出去时在手机上提醒，不然锁屏后用户完全不知道
-        if (stuckCount > 0) Notify.stuck(context, stuckCount, lastError) else Notify.clear(context)
-        stuckCount == 0
+    private fun canSend(message: MessageEntity, testId: Long?): Boolean {
+        val settings = AppGraph.settings
+        return !settings.receiverRole && !settings.rules.paused &&
+            (settings.listening || (message.id == testId && message.type == EventType.TEST.wire))
     }
 }
