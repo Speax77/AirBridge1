@@ -3,6 +3,8 @@ package com.airbridge.relay.ui
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.ImageDecoder
+import android.os.Build
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -39,7 +41,7 @@ internal class QWallpaperState(context: Context) {
     val file = File(context.filesDir, "wallpaper.jpg")
     var image by mutableStateOf<Bitmap?>(null)
     var brightness by mutableFloatStateOf(prefs.getFloat("brightness", .88f).coerceIn(.35f, 1f))
-    var tint by mutableFloatStateOf(prefs.getFloat("tint", .35f).coerceIn(0f, .8f))
+    var tint by mutableFloatStateOf(prefs.getFloat("tint", .60f).coerceIn(.35f, .85f))
     var blur by mutableFloatStateOf(prefs.getFloat("blur", 8f).coerceIn(0f, 28f))
     var bounds by mutableStateOf(IntSize.Zero)
     var origin by mutableStateOf(IntOffset.Zero)
@@ -59,6 +61,14 @@ internal fun QWallpaperHost(content: @Composable () -> Unit) {
 }
 
 private fun decodeWallpaper(context: Context, uri: Uri): Bitmap? {
+    if (Build.VERSION.SDK_INT >= 28) {
+        return ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, uri)) { decoder, info, _ ->
+            decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+            val scale = (1440f / maxOf(info.size.width, info.size.height)).coerceAtMost(1f)
+            decoder.setTargetSize((info.size.width * scale).roundToInt().coerceAtLeast(1),
+                (info.size.height * scale).roundToInt().coerceAtLeast(1))
+        }
+    }
     val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
     val w = options.outWidth; val h = options.outHeight
@@ -91,7 +101,7 @@ internal fun QBackdrop(modifier: Modifier = Modifier) {
         if (state?.image != null) {
             WallpaperImage(state, Modifier.fillMaxSize().blur(state.blur.dp), IntOffset.Zero)
             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 1f - state.brightness)))
-            Box(Modifier.fillMaxSize().background((if (dark) Color(0xFF10192D) else Color(0xFFF8FBFF)).copy(alpha = state.tint)))
+            Box(Modifier.fillMaxSize().background((if (dark) Color(0xFF10192D) else Color(0xFFF8FBFF)).copy(alpha = state.tint.coerceAtLeast(if (dark) .60f else .48f))))
         }
     }
 }
@@ -158,7 +168,7 @@ internal fun QWallpaperScreen() {
             Text("亮度", style = MaterialTheme.typography.titleSmall)
             Slider(value = state.brightness, onValueChange = { state.brightness = it }, onValueChangeFinished = state::save, valueRange = .35f..1f)
             Text("玻璃底色", style = MaterialTheme.typography.titleSmall)
-            Slider(value = state.tint, onValueChange = { state.tint = it }, onValueChangeFinished = state::save, valueRange = 0f..0.8f)
+            Slider(value = state.tint, onValueChange = { state.tint = it }, onValueChangeFinished = state::save, valueRange = .35f..0.85f)
             Text("模糊", style = MaterialTheme.typography.titleSmall)
             Slider(value = state.blur, onValueChange = { state.blur = it }, onValueChangeFinished = state::save, valueRange = 0f..28f)
             GlassButton("恢复默认背景", {

@@ -9,6 +9,7 @@ plugins {
 android {
     namespace = "com.airbridge.relay"
     compileSdk = 35
+    buildToolsVersion = "35.0.0"
 
     defaultConfig {
         applicationId = "com.speax77.q"

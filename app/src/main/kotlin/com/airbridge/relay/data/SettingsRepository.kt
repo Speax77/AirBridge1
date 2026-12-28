@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -130,15 +131,19 @@ class SettingsRepository(context: Context) {
     /** 每次设置变更都会自增，界面据此重新读取。 */
     val revision: StateFlow<Long> = _revision
 
+    @Volatile
     var rules: Rules = read(KEY_RULES, Rules())
         private set
 
+    @Volatile
     var callForward: CallForwardConfig = read(KEY_CALL_FORWARD, CallForwardConfig())
         private set
 
+    @Volatile
     var callDetailOptions: CallDetailOptions = read(KEY_CALL_DETAIL_OPTIONS, CallDetailOptions())
         private set
 
+    @Volatile
     var receiver: ReceiverConfig = read(KEY_RECEIVER, ReceiverConfig())
         private set
 
@@ -148,6 +153,7 @@ class SettingsRepository(context: Context) {
      * 旧版本没有这个键，按 receiver.enabled 推断；已经填过接收主题的也按接收端处理，
      * 避免从旧版升级时把暂停接收的用户误当成发送端。
      */
+    @Volatile
     var receiverRole: Boolean = if (prefs.contains(KEY_RECEIVER_ROLE)) {
         prefs.getBoolean(KEY_RECEIVER_ROLE, false)
     } else {
@@ -177,6 +183,7 @@ class SettingsRepository(context: Context) {
     var language: String = prefs.getString(KEY_LANGUAGE, "zh").orEmpty().ifBlank { "zh" }
         private set
 
+    @Volatile
     var channels: List<ChannelConfig> = read(KEY_CHANNELS, emptyList())
         private set
 
@@ -184,6 +191,7 @@ class SettingsRepository(context: Context) {
         private set
 
     /** 应用最近一次成功设置的呼叫转移状态（用于定时任务和未接来电判断）。 */
+    @Volatile
     var callForwardActive: Boolean = prefs.getBoolean(KEY_CALL_FORWARD_ACTIVE, false)
         private set
 
@@ -196,6 +204,7 @@ class SettingsRepository(context: Context) {
         private set
 
     /** 总监听开关：关闭后停止前台服务、不再采集和转发，重新打开 App 或重启手机后保持关闭。 */
+    @Volatile
     var listening: Boolean = prefs.getBoolean(KEY_LISTENING, true)
         private set
 
@@ -331,7 +340,7 @@ class SettingsRepository(context: Context) {
     }
 
     private fun bump() {
-        _revision.value = _revision.value + 1
+        _revision.update { it + 1 }
     }
 
     private companion object {

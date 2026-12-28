@@ -21,12 +21,13 @@ object Relay {
 
         return AppGraph.scope.launch {
             val settings = AppGraph.settings
-            if (settings.receiverRole || settings.rules.paused ||
-                (!settings.listening && filtered.type != EventType.TEST)) return@launch
+            if (settings.receiverRole || (!settings.listening && filtered.type != EventType.TEST) ||
+                (settings.rules.paused && filtered.type == EventType.TEST)) return@launch
             val id = MessageQueue.enqueue(app, filtered)
             // 关闭监听后，仅这次手动测试可以发送，不顺带补发存量消息。
+            if (settings.rules.paused) return@launch
             if (settings.listening) FlushScheduler.backup(app)
-            MessageQueue.flush(app, testId = id.takeIf { filtered.type == EventType.TEST })
+            MessageQueue.flush(app, testId = id.takeIf { filtered.type == EventType.TEST }, onlyMessageId = id)
         }
     }
 }

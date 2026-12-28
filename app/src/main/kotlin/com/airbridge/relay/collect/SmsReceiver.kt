@@ -20,7 +20,7 @@ class SmsReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Telephony.Sms.Intents.SMS_RECEIVED_ACTION) return
         val settings = AppGraph.settings
-        if (!settings.listening || settings.receiverRole || settings.rules.paused || !settings.rules.smsEnabled) return
+        if (!settings.listening || settings.receiverRole || !settings.rules.smsEnabled) return
         val event = try {
             parseEvent(intent)
         } catch (e: Exception) {
@@ -31,7 +31,7 @@ class SmsReceiver : BroadcastReceiver() {
         // 发送还没完成就断了。用 goAsync 把进程留住，并且持一个短时唤醒锁，
         // 避免 CPU 在深睡状态下还没发完请求就休眠（尤其华为等 ROM 锁屏断网/冻结时）。
         val pendingResult = goAsync()
-        val wakeLock = acquireWakeLock(context)
+        val wakeLock = if (settings.rules.paused) null else acquireWakeLock(context)
         val job = try {
             Relay.submit(context, event)
         } catch (e: Exception) {

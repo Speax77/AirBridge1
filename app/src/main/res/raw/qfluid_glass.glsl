@@ -20,7 +20,7 @@ void main(){
     float r0=length(p);
     vec2 tn=(uTouch.xy-.5)*2.;
     float press=exp(-dot(p-tn,p-tn)*13.)*uShape*.07;
-    float angle=atan(p.y,p.x);
+    float angle=atan(p.y,p.x+1e-5);
     float radius=.81+.010*sin(uTime*1.6+angle*3.)*uEnergy-press;
     float d=r0/radius;
     float aa=max(fwidth(d),.003);
@@ -39,12 +39,15 @@ void main(){
     float cloud=smoothstep(.17,.76,dye+.06*sin(9.*uv.x+8.*uv.y));
     float innerRim=pow(max(0.,1.-z),2.2);
     vec3 c=mix(glass,tint,.22+.43*cloud+.15*innerRim);
-    float ring=exp(-pow((d-.956)*61.,2.));
+    float ringDistance=(d-.956)*61.;
+    float ring=exp(-ringDistance*ringDistance);
     float fresnel=pow(max(0.,1.-z),3.2);
     float top=max(0.,dot(n,normalize(vec3(-.58,.78,.39))));
     float spec=pow(max(0.,dot(n,normalize(vec3(-.44,.61,.72)))),28.);
-    float longSpec=exp(-pow((d-.84)*23.,2.))*smoothstep(.16,.95,top);
-    float wave=exp(-pow((length(uv-.5)-uPulse*.67)*45.,2.))*max(0.,1.-uPulse);
+    float longDistance=(d-.84)*23.;
+    float longSpec=exp(-longDistance*longDistance)*smoothstep(.16,.95,top);
+    float waveDistance=(length(uv-.5)-uPulse*.67)*45.;
+    float wave=exp(-waveDistance*waveDistance)*max(0.,1.-uPulse);
     c+=vec3(.18,.19,.22)*fresnel+vec3(.34,.36,.42)*ring*(.12+.88*top)+spec*.4+longSpec*.15+wave*.16;
     c-=vec3(.10,.10,.13)*smoothstep(.1,.9,-point.y)*innerRim*(1.-.65*uLight);
     c=clamp(c,0.,1.);

@@ -122,6 +122,9 @@ private class FluidTexture(context: Context, private val onReady: (Boolean) -> U
     fun configure(status: FluidStatus, light: Boolean, messageId: Long, background: Bitmap?, active: Boolean) {
         scene = scene.copy(status = status, light = light, messageId = messageId, background = background)
         if (!active && running) {
+            touch = touch.copy(down = false, dx = 0f, dy = 0f)
+            worker?.touch = touch
+            parent?.requestDisallowInterceptTouchEvent(false)
             frameReady = false
             onReady(false)
         }

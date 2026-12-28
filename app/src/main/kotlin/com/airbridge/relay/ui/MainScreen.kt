@@ -103,7 +103,7 @@ fun MainScreen(
         }
     }
     fun goBack() {
-        subpage = ""
+        subpage = if (subpage == "wallpaper") "settings" else ""
     }
     BackHandler(enabled = onboardingDone && subpage.isNotEmpty(), onBack = ::goBack)
 
