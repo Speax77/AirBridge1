@@ -57,8 +57,6 @@ import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.airbridge.relay.ui.fluid.FluidSphere
-import com.airbridge.relay.ui.fluid.FluidStatus
 import com.airbridge.relay.data.MessageEntity
 import com.airbridge.relay.core.AppGraph
 import com.airbridge.relay.core.MessageQueue
@@ -133,13 +131,12 @@ fun HomeScreen(
         }.timeInMillis
     }
     val sentToday by remember(dao, todayStart) { dao.sentSince(todayStart) }.collectAsStateWithLifecycle(initialValue = 0)
-    val fluidStatus = when {
-        !listening -> FluidStatus.OFF
-        rules.paused -> FluidStatus.PAUSED
-        !serviceRunning || !state.channelReady || recent?.firstOrNull()?.status == MessageEntity.STATUS_FAILED -> FluidStatus.ERROR
-        else -> FluidStatus.NORMAL
+    val particleStatus = when {
+        !listening -> ParticleStatus.OFF
+        rules.paused -> ParticleStatus.PAUSED
+        !serviceRunning || !state.channelReady || recent?.firstOrNull()?.status == MessageEntity.STATUS_FAILED -> ParticleStatus.ERROR
+        else -> ParticleStatus.NORMAL
     }
-    val wallpaper = LocalQWallpaper.current
 
     // 权限弹窗的按钮在屏幕底部，弹窗切换的空隙里连点会落到下面的按钮上，
     // 所以请求进行中和刚结束的一小段时间不响应。
@@ -203,14 +200,11 @@ fun HomeScreen(
     ) {
         item {
             Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                FluidSphere(
-                    status = fluidStatus,
+                ParticleSphere(
+                    status = particleStatus,
                     modifier = Modifier.size(224.dp),
                     messageId = recent?.let { it.firstOrNull()?.id ?: 0L } ?: -1L,
-                    active = active,
-                    background = wallpaper?.fluidImage,
-                    backdropOrigin = wallpaper?.origin,
-                    backdropBounds = wallpaper?.bounds
+                    active = active
                 )
                 Spacer(Modifier.height(12.dp))
                 AnimatedContent(targetState = heading, transitionSpec = {

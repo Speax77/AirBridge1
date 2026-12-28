@@ -66,8 +66,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.airbridge.relay.ui.fluid.FluidSphere
-import com.airbridge.relay.ui.fluid.FluidStatus
 import com.airbridge.relay.core.AppGraph
 import com.airbridge.relay.core.EventType
 import com.airbridge.relay.data.AppDatabase
@@ -277,19 +275,16 @@ fun ReceiverScreen(
     ) {
         item {
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                FluidSphere(
+                ParticleSphere(
                     status = when {
-                        !config.enabled || config.topic.isBlank() -> FluidStatus.OFF
-                        connected -> FluidStatus.NORMAL
-                        failure != null -> FluidStatus.ERROR
-                        else -> FluidStatus.PAUSED
+                        !config.enabled || config.topic.isBlank() -> ParticleStatus.OFF
+                        connected -> ParticleStatus.NORMAL
+                        failure != null -> ParticleStatus.ERROR
+                        else -> ParticleStatus.PAUSED
                     },
                     modifier = Modifier.size(172.dp),
                     messageId = loadedMessages?.let { it.firstOrNull()?.id ?: 0L } ?: -1L,
-                    active = active,
-                    background = LocalQWallpaper.current?.fluidImage,
-                    backdropOrigin = LocalQWallpaper.current?.origin,
-                    backdropBounds = LocalQWallpaper.current?.bounds
+                    active = active
                 )
             }
             Spacer(Modifier.height(10.dp))
