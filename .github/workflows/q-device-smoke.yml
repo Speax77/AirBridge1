@@ -33,7 +33,6 @@ jobs:
           test -c /dev/kvm
           sudo chmod a+rw /dev/kvm
           sdkmanager 'platforms;android-35' 'build-tools;35.0.0' emulator 'system-images;android-35;google_apis;x86_64'
-          echo no | avdmanager create avd --force --name q-api35 --package 'system-images;android-35;google_apis;x86_64' --device pixel_2
       - name: Compile device test APK
         run: bash gradlew --no-daemon :app:assembleDebugAndroidTest
       - name: Start clean Android emulator
@@ -41,6 +40,13 @@ jobs:
           mkdir -p device-logs
           test -x "$ANDROID_HOME/emulator/emulator"
           "$ANDROID_HOME/emulator/emulator" -accel-check
+          export ANDROID_USER_HOME="$RUNNER_TEMP/q-android-user"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          printf 'ANDROID_USER_HOME=%s\nANDROID_AVD_HOME=%s\n' "$ANDROID_USER_HOME" "$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
+          echo no | avdmanager --verbose create avd --force --name q-api35 --path "$ANDROID_AVD_HOME/q-api35.avd" --package 'system-images;android-35;google_apis;x86_64' --device pixel_2
+          test -s "$ANDROID_AVD_HOME/q-api35.ini"
+          "$ANDROID_HOME/emulator/emulator" -list-avds | grep -Fx q-api35
           adb start-server
           nohup "$ANDROID_HOME/emulator/emulator" -avd q-api35 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 2048 -cores 2 >device-logs/emulator.log 2>&1 </dev/null &
           export EMU_PID=$!
