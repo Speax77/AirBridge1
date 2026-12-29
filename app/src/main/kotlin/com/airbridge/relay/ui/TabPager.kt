@@ -244,7 +244,7 @@ internal fun <T : Any> TabPages(
     saved: SaveableStateHolder,
     modifier: Modifier = Modifier,
     content: @Composable (T) -> Unit
-) {
+) = key(pager) {
     val pagerFocus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
     val state = pager.state

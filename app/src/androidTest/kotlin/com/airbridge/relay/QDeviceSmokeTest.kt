@@ -98,6 +98,9 @@ class QDeviceSmokeTest {
     }
 
     @Test fun receiverRoleHasThreeTabsAndNoRulesPage() {
+        tab("日志").performTouchInput { click(center) }
+        compose.waitForIdle()
+        tab("日志").assertIsSelected()
         compose.runOnIdle { AppGraph.settings.setReceiverRole(true) }
         compose.waitForIdle()
         compose.onAllNodes(tabRole, useUnmergedTree = true).assertCountEquals(3)
@@ -108,6 +111,12 @@ class QDeviceSmokeTest {
         tab("消息").performTouchInput { click(center) }
         compose.waitForIdle()
         tab("消息").assertIsSelected()
+        tab("日志").performTouchInput { click(center) }
+        compose.waitForIdle()
+        compose.runOnIdle { AppGraph.settings.setReceiverRole(false) }
+        compose.waitForIdle()
+        compose.onAllNodes(tabRole, useUnmergedTree = true).assertCountEquals(4)
+        tab("状态").assertIsSelected()
     }
 
     @Test fun foregroundServiceSurvivesActivityStopAndResume() {

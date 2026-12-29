@@ -121,3 +121,10 @@ Android Debug 输出在 app/build/outputs/apk/debug/。GitHub Actions 仅生成�
 首次设备 CI [#1](https://github.com/Speax77/AirBridge1/actions/runs/52439076205)：Android SDK 安装成功，但模拟器未在 PATH 中（`nohup: failed to run command emulator: No such file or directory`），未启动设备，5 项设备用例均未执行。普通回归 [CI #8](https://github.com/Speax77/AirBridge1/actions/runs/52439076118) 完整成功，40 项单测全部通过（0 失败、0 忽略），报告 ZIP SHA-256 已核验。设备 CI 后续采用 SDK 绝对路径、进程存活检查和独立测试 APK 编译。
 
 第二次设备 CI [#2](https://github.com/Speax77/AirBridge1/actions/runs/52440509287)：真实 `compileDebugAndroidTestKotlin`、`assembleDebugAndroidTest` 全部通过（2m53s）；KVM 硬件加速可用，启动器报告 AVD 名称不存在。5 项设备用例仍未运行。统一显式 `ANDROID_USER_HOME`、`ANDROID_AVD_HOME`，创建 AVD 后检查 ini 和设备列表再启动。普通构建 CI #9 通过。
+
+
+### 第三次设备测试与 0.3.1-dev 修复
+
+[设备 CI #3](https://github.com/Speax77/AirBridge1/actions/runs/52441292153) 成功启动 Android 15/API 35 模拟器，实际执行 5 项设备测试：4 通过，1 失败，0 跳过。已校验报告 ZIP SHA-256 `0a8c4874bf47fe570e5b1dedbcedfd57e0f87e7b1e342063886335656c7ef642`。快速点击（13.350s）、往返拖动及深色切换（4.754s）、前后台 3 次服务状态（6.252s）、AndroidKeyStore（0.455s）通过。用例用时不是界面延迟或性能指标。
+
+发送端四项切换至接收端三项时，Pager 的旧 LazyLayout key provider 可能继续用索引 3 访问三项列表，抛出 IndexOutOfBoundsException。修复：用 Pager 实例标识 TabPages 子树，角色改变时重建分页容器及其焦点和滚动状态；同一角色内部仍复用原 Pager，不改变点击、滑动或动画。增强测试：从发送端最后一页切到接收端，再从接收端最后一页切回发送端。0.3.1-dev / code 4 待完整回归及固定签名打包。
