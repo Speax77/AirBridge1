@@ -139,3 +139,10 @@ Android Debug 输出在 app/build/outputs/apk/debug/。GitHub Actions 仅生成�
 - [设备 CI #5](https://github.com/Speax77/AirBridge1/actions/runs/52443827724) Android 15 模拟器实测 5 项全通过、0 失败、0 跳过，报告 ZIP SHA-256 `453a193b9d3d7370e561c76810a0f2471b1130975d64de1433210e4c7557acee` 已核验。快速触摸 10.440s、角色双向切换及接收端触摸 5.386s、滑动及暗色 4.709s、前台服务 Activity 停止/恢复三次 8.239s、AndroidKeyStore 0.768s；均为整个测试用例的运行时间，不代表导航延迟或功耗。前两个候选发现的越界和首次点击问题均在此回归用例中通过。
 - 最终固定签名交付 APK：`Q_0.3.1-dev.apk`，21,945,959 字节（20.93 MiB），SHA-256 `56ef3dca8ea5647b901111c8e70ea310ee3e4b2bc1e8de540f1c1d9522459679`。包名 com.speax77.q，versionCode 4，versionName 0.3.1-dev，targetSdk 35，应用名 Q；与 0.3.0-dev 相同的固定证书 `cca9360178e47834a91293c9920d1a3644454b373497d40d2e3d4d73155d01f1`，v1/v2/v3、zipalign、包内许可均核验。0.3.0-dev 可正常覆盖升级（仍需设备安装确认）；0.1/0.2 临时签名不同。
 - 尚未运行实体 ColorOS 72 小时、100 次切换及实际帧时间、PSS、CPU、耗电或第三方服务互操作。普通 Android 模拟器中服务短时保持运行并不证明 ColorOS 后台杀进程策略。
+
+### 0.3.2-dev 最终验收（2026-12-29）
+
+- 源码 `ecc1b659cbe2090ebf5f063c364eff973d78a49a`，树 `ac3358c3bf0feaaa01811b3aa8fef0b48106f811`；[普通 CI](https://github.com/Speax77/AirBridge1/actions/runs/52447016051) 完整成功，38 项 JVM 单测，0 失败、0 忽略（删除两项不再适用的粒子几何测试）；报告 ZIP SHA-256 `2bf5ab486387f536ef900c9729a0ad6d2ef749ea73b335401bcad08eff5bdb4a` 已核验。
+- [设备 CI](https://github.com/Speax77/AirBridge1/actions/runs/52447016063) 成功，Android 15 模拟器实测 6 项全部通过（0 失败、0 跳过）：引导从接收端角色重选发送端，逐步单次触摸跳过/下一步进入应用；导航快速点击、两端拖动及暗色切换、角色双向切换、Activity 3 次停止/恢复服务状态、AndroidKeyStore。报告 ZIP SHA-256 `8eaa6b57f434c6af9cd5739911fbc6f09b32a9b77e0f872980ff0205a30d6ba6` 已核验。
+- 固定签名 APK：`Q_0.3.2-dev.apk`，21,933,671 字节（20.92 MiB），SHA-256 `07ebccdf91fdb2766f7d5d4f2cb03573557c48d2c41c8cda90f13ac65f4dbc3c`。包名 com.speax77.q，versionCode 5，versionName 0.3.2-dev，targetSdk 35，应用名 Q，固定证书 SHA-256 `cca9360178e47834a91293c9920d1a3644454b373497d40d2e3d4d73155d01f1`；v1/v2/v3、zipalign、包内许可及保存大小已核验，签名与 0.3.0/0.3.1 一致。
+- 当前版本删除粒子展示及其每帧渲染、几何缓存和专用消息订阅，前述 0.3.0 粒子预算不再适用。导航仅调整共享壁纸采样混合、底色、阴影与镜片透明度，未新增 GPU 模拟；引导移除 900 ms 点击冷却及整页动画。250 ms 权限弹窗防误触仍保留。后台转发与恢复策略不变。上述为实现与模拟器功能回归，不是实体 ColorOS 的帧率、功耗、内存、视觉或长期保活实测。
