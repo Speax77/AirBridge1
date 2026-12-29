@@ -66,13 +66,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.airbridge.relay.ui.fluid.FluidSphere
-import com.airbridge.relay.ui.fluid.FluidStatus
 import com.airbridge.relay.core.AppGraph
 import com.airbridge.relay.core.EventType
 import com.airbridge.relay.data.AppDatabase
 import com.airbridge.relay.data.ReceivedEntity
 import com.airbridge.relay.data.ReceiverConfig
+import com.airbridge.relay.send.ContentCipher
 import com.airbridge.relay.receive.NtfyReceiver
 import com.airbridge.relay.send.GuideStep
 import com.airbridge.relay.service.RelayService
@@ -104,6 +103,7 @@ fun ReceiverScreen(
     val focusManager = LocalFocusManager.current
     val config = remember(revision) { AppGraph.settings.receiver }
     val state by NtfyReceiver.state.collectAsStateWithLifecycle()
+    val encryptionNotice by NtfyReceiver.encryptionNotice.collectAsStateWithLifecycle()
     val lastReceivedAt by NtfyReceiver.lastReceivedAt.collectAsStateWithLifecycle()
     val loadedMessages by remember { AppDatabase.get(context).receivedDao().recent(200) }
         .collectAsStateWithLifecycle(initialValue = null)
@@ -112,6 +112,8 @@ fun ReceiverScreen(
     var server by remember(config) { mutableStateOf(config.server) }
     var topic by remember(config) { mutableStateOf(config.topic) }
     var token by remember(config) { mutableStateOf(config.token) }
+    var encryptionEnabled by remember(config) { mutableStateOf(config.encryptionKey.isNotBlank()) }
+    var encryptionKey by remember(config) { mutableStateOf(config.encryptionKey) }
     var copiedId by remember { mutableLongStateOf(0L) }
     var expanded by rememberSaveable { mutableStateOf(config.topic.isBlank()) }
     var showGuide by remember { mutableStateOf(false) }
@@ -167,7 +169,16 @@ fun ReceiverScreen(
         // 点按钮/开关时先收起键盘并清掉焦点，避免按钮下方的结果提示被键盘挡住
         focusManager.clearFocus()
         keyboard?.hide()
-        val next = ReceiverConfig(enabled, server, topic, token).normalized()
+        val next = if (enabled) ReceiverConfig(enabled, server, topic, token,
+            if (encryptionEnabled) encryptionKey.trim() else "").normalized() else config.copy(enabled = false)
+        if (enabled && encryptionEnabled &&
+            (!ContentCipher.validKey(next.encryptionKey) || Build.VERSION.SDK_INT < 23 ||
+                !NtfyReceiver.webSocketUrl(next).startsWith("wss://"))) {
+            expanded = true
+            saveNoticeOk = false
+            saveNotice = "加密接收需要 Android 6.0+、HTTPS 和有效的 64 位密钥"
+            return
+        }
         if (next.enabled && next.topic.isBlank()) {
             expanded = true
             saveNoticeOk = false
@@ -176,7 +187,13 @@ fun ReceiverScreen(
             return
         }
         if (next.enabled) ensureNotificationPermission()
-        AppGraph.settings.updateReceiver { next }
+        if (!AppGraph.settings.updateReceiver { next }) {
+            expanded = true
+            saveNoticeOk = false
+            saveNotice = "安全存储失败，设置未保存"
+            return
+        }
+        encryptionKey = next.encryptionKey
         server = next.server
         topic = next.topic
         token = next.token
@@ -277,19 +294,16 @@ fun ReceiverScreen(
     ) {
         item {
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                FluidSphere(
+                ParticleSphere(
                     status = when {
-                        !config.enabled || config.topic.isBlank() -> FluidStatus.OFF
-                        connected -> FluidStatus.NORMAL
-                        failure != null -> FluidStatus.ERROR
-                        else -> FluidStatus.PAUSED
+                        !config.enabled || config.topic.isBlank() -> ParticleStatus.OFF
+                        connected -> ParticleStatus.NORMAL
+                        failure != null -> ParticleStatus.ERROR
+                        else -> ParticleStatus.PAUSED
                     },
                     modifier = Modifier.size(172.dp),
                     messageId = loadedMessages?.let { it.firstOrNull()?.id ?: 0L } ?: -1L,
-                    active = active,
-                    background = LocalQWallpaper.current?.fluidImage,
-                    backdropOrigin = LocalQWallpaper.current?.origin,
-                    backdropBounds = LocalQWallpaper.current?.bounds
+                    active = active
                 )
             }
             Spacer(Modifier.height(10.dp))
@@ -414,6 +428,19 @@ fun ReceiverScreen(
                         secret = true
                     )
 
+                    Spacer(Modifier.height(12.dp))
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("内容加密", style = MaterialTheme.typography.bodyMedium)
+                            Text(if (encryptionEnabled) "AES-256-GCM；与发送端密钥一致" else "关闭时仅接收普通消息",
+                                style = MaterialTheme.typography.bodySmall, color = mutedTextColor())
+                        }
+                        GlassSwitch(encryptionEnabled) { encryptionEnabled = it; saveNotice = "" }
+                    }
+                    if (encryptionEnabled) {
+                        Spacer(Modifier.height(10.dp))
+                        EncryptionKeyField(encryptionKey, { encryptionKey = it; saveNotice = "" }, allowGenerate = false)
+                    }
                     Spacer(Modifier.height(16.dp))
                     GlassButton(
                         text = "保存并连接",
@@ -421,6 +448,10 @@ fun ReceiverScreen(
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
+            }
+            encryptionNotice?.let {
+                Spacer(Modifier.height(10.dp))
+                Text(it, style = MaterialTheme.typography.bodySmall, color = SystemOrange)
             }
             if (saveNotice.isNotBlank()) {
                     Spacer(Modifier.height(10.dp))

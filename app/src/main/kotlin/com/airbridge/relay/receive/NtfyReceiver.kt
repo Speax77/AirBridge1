@@ -13,6 +13,8 @@ import com.airbridge.relay.core.VerificationCode
 import com.airbridge.relay.data.AppDatabase
 import com.airbridge.relay.data.ReceivedEntity
 import com.airbridge.relay.data.ReceiverConfig
+import com.airbridge.relay.send.ContentCipher
+import com.airbridge.relay.send.EncryptedNtfyContent
 import com.airbridge.relay.util.ImageStore
 import com.airbridge.relay.util.Notify
 import kotlinx.coroutines.CoroutineScope
@@ -79,6 +81,9 @@ object NtfyReceiver {
     private val _state = MutableStateFlow<State>(State.Stopped)
     val state: StateFlow<State> = _state.asStateFlow()
 
+    private val _encryptionNotice = MutableStateFlow<String?>(null)
+    val encryptionNotice: StateFlow<String?> = _encryptionNotice.asStateFlow()
+
     private val _lastReceivedAt = MutableStateFlow(0L)
 
     /** 最近一次收到消息的时间，0 表示还没收到过。 */
@@ -111,11 +116,18 @@ object NtfyReceiver {
                 _state.value = State.Unconfigured
             }
 
+            config.encryptionKey.isNotBlank() &&
+                (!ContentCipher.validKey(config.encryptionKey) || !webSocketUrl(config).startsWith("wss://")) -> {
+                disconnectLocked()
+                _state.value = State.Failed("加密接收需要 HTTPS 和有效的内容密钥")
+            }
+
             else -> {
                 val key = keyOf(config)
                 if (socketKey == key && (socket != null || reconnectJob?.isActive == true ||
                     (_state.value is State.Failed && networkCallback != null && !hasNetwork(app)))) return
                 disconnectLocked()
+                _encryptionNotice.value = null
                 appContext = app
                 watchNetworkLocked(app)
                 attempt = 0
@@ -128,6 +140,7 @@ object NtfyReceiver {
     @Synchronized
     fun stop() {
         disconnectLocked()
+        _encryptionNotice.value = null
         _state.value = State.Stopped
     }
 
@@ -272,7 +285,7 @@ object NtfyReceiver {
         }
 
         override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-            handleBroken(context, key, generation, t.message ?: t.javaClass.simpleName)
+            handleBroken(context, key, generation, "连接失败，请检查服务器地址和网络")
         }
     }
 
@@ -301,20 +314,39 @@ object NtfyReceiver {
         val message = runCatching { json.decodeFromString<NtfyMessage>(text) }.getOrNull() ?: return
         // open / keepalive 等控制帧直接忽略
         if (message.event != EVENT_MESSAGE) return
-        val rawBody = message.message.trim()
-        val attachment = message.attachment?.takeIf {
-            it.url.startsWith("http://", ignoreCase = true) || it.url.startsWith("https://", ignoreCase = true)
-        }?.takeIf { ImageStore.isImageAttachment(it.type, it.name) }
-        if (rawBody.isEmpty() && attachment == null) return
+        val encryptedMode = config.encryptionKey.isNotBlank()
+        val markedEncrypted = "q_encrypted" in message.tags || message.message.startsWith("{\"q_encrypted\":")
+        val decrypted = if (encryptedMode) EncryptedNtfyContent.decode(config.encryptionKey, config.topic, message.message) else null
+        // Once enabled, accept only authenticated Q envelopes. Never turn malformed ciphertext into a notification.
+        if ((encryptedMode && decrypted == null) || (!encryptedMode && markedEncrypted)) {
+            if (isCurrentSession(session, config)) _encryptionNotice.value =
+                if (encryptedMode) "消息解密失败，已拒收；请核对两端密钥和加密设置" else "收到加密消息，请配置接收密钥"
+            return
+        }
 
-        val type = typeOf(message.tags)
-        val title = message.title.trim().ifBlank { defaultTitle(type) }
+        val rawBody = (decrypted?.body ?: message.message).trim()
+        val attachment = message.attachment?.takeIf {
+            it.url.startsWith("https://", ignoreCase = true) ||
+                (!encryptedMode && it.url.startsWith("http://", ignoreCase = true))
+        }?.takeIf { encryptedMode || ImageStore.isImageAttachment(it.type, it.name) }
+        if (rawBody.isEmpty() && decrypted == null && attachment == null) return
+        val type = decrypted?.type?.let { EventType.fromWire(it) } ?: typeOf(message.tags)
+        val title = (decrypted?.title ?: message.title).trim().ifBlank { defaultTitle(type) }
         val receivedAt = if (message.time > 0) message.time * 1_000 else System.currentTimeMillis()
-        val code = VerificationCode.extract("$title\n$rawBody")
+        val code = decrypted?.code ?: VerificationCode.extract("$title\n$rawBody")
 
         scope.launch {
             if (!isCurrentSession(session, config)) return@launch
-            val image = attachment?.let {
+            val encryptedAttachment = decrypted?.attachment
+            val image = if (encryptedMode) {
+                if (encryptedAttachment == null || attachment == null || !isSameOrigin(config, attachment.url)) null
+                else ImageStore.downloadBytes(attachment.url, attachmentToken(config, attachment.url), ImageStore.MAX_BYTES + 28)
+                    ?.let { bytes ->
+                        ContentCipher.openBytes(config.encryptionKey, "ntfy/${config.topic}/image/${encryptedAttachment.id}", bytes, ImageStore.MAX_BYTES)
+                    }?.let { bytes ->
+                        ImageStore.saveBytes(bytes, encryptedAttachment.mime, encryptedAttachment.name, ImageStore.inboxDir(context))
+                    }
+            } else attachment?.let {
                 ImageStore.downloadInbox(
                     context = context,
                     url = it.url,
@@ -324,7 +356,11 @@ object NtfyReceiver {
                 )
             }
             if (!isCurrentSession(session, config)) return@launch
-            val body = rawBody.ifEmpty { if (image != null) "[图片]" else "收到一条带附件的消息" }
+            val imageMissing = encryptedAttachment != null && image == null
+            val body = rawBody.ifEmpty {
+                if (image != null || imageMissing) "[图片]" else if (encryptedMode) "收到一条通知" else "收到一条带附件的消息"
+            }.let { if (imageMissing) "$it\n[加密附件未能验证或下载]" else it }
+            _encryptionNotice.value = if (imageMissing) "加密附件下载或验证失败" else null
             val dao = AppDatabase.get(context).receivedDao()
             val id = dao.insert(
                 ReceivedEntity(
@@ -404,18 +440,19 @@ object NtfyReceiver {
     }
 
     /** 附件可能托管在第三方域名，不把接收端口令发送到不同源。 */
-    internal fun attachmentToken(config: ReceiverConfig, url: String): String {
+    internal fun attachmentToken(config: ReceiverConfig, url: String): String =
+        config.token.takeIf { isSameOrigin(config, url) }.orEmpty()
+
+    private fun isSameOrigin(config: ReceiverConfig, url: String): Boolean {
         val server = webSocketUrl(config)
             .replaceFirst("wss://", "https://").replaceFirst("ws://", "http://").toHttpUrlOrNull()
-            ?: return ""
-        val target = url.toHttpUrlOrNull() ?: return ""
-        return config.token.takeIf {
-            server.scheme == target.scheme && server.host == target.host && server.port == target.port
-        }.orEmpty()
+            ?: return false
+        val target = url.toHttpUrlOrNull() ?: return false
+        return server.scheme == target.scheme && server.host == target.host && server.port == target.port
     }
 
     private fun keyOf(config: ReceiverConfig): String =
-        "${config.server}|${config.topic}|${config.token}"
+        "${config.server}|${config.topic}|${config.token}|${config.encryptionKey}"
 
     private const val EVENT_MESSAGE = "message"
     private const val DEFAULT_SERVER = "https://ntfy.sh"

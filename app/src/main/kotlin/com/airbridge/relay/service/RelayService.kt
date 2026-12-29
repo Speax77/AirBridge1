@@ -81,7 +81,7 @@ class RelayService : Service() {
         scope.launch {
             for (ignored in flushRequests) {
                 if (AppGraph.settings.listening && !AppGraph.settings.receiverRole &&
-                    !AppGraph.settings.rules.paused &&
+                    !AppGraph.settings.forwarding.paused &&
                     AppDatabase.get(this@RelayService).messageDao().pendingCountNow() > 0) {
                     if (!MessageQueue.flush(this@RelayService)) FlushScheduler.backup(this@RelayService)
                 }
@@ -103,8 +103,8 @@ class RelayService : Service() {
         scope.launch {
             val settings = AppGraph.settings
             settings.revision.map {
-                listOf(settings.listening, settings.receiverRole, settings.rules.paused,
-                    settings.rules.callEnabled, settings.receiver, settings.channels, settings.callForward.scheduleEnabled)
+                listOf(settings.listening, settings.receiverRole, settings.forwarding.paused,
+                    settings.forwarding.callEnabled, settings.receiver, settings.channels, settings.callForward.scheduleEnabled)
             }.distinctUntilChanged().collect {
                 if (!settings.listening) {
                     FlushScheduler.cancel(this@RelayService)
@@ -174,7 +174,7 @@ class RelayService : Service() {
             if (settings.listening && settings.receiver.enabled) NtfyReceiver.apply(this) else NtfyReceiver.stop()
         } else {
             NtfyReceiver.stop()
-            if (settings.listening && settings.rules.callEnabled) {
+            if (settings.listening && settings.forwarding.callEnabled) {
                 CallCollector.start(this)
             } else CallCollector.stop(this)
         }
@@ -211,7 +211,7 @@ class RelayService : Service() {
                     getString(R.string.status_text_receive_connecting)
                 else -> getString(R.string.status_text_receive_offline)
             }
-        } else if (AppGraph.settings.rules.paused) {
+        } else if (AppGraph.settings.forwarding.paused) {
             "转发已暂停"
         } else if (pendingCount > 0) {
             getString(R.string.status_text_pending, pendingCount)

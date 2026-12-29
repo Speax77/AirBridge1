@@ -18,31 +18,37 @@ import com.airbridge.relay.core.AppGraph
 import com.airbridge.relay.data.ThemeMode
 
 // 银白与墨黑两套表面，蓝色只标识可操作项和当前选择。
-val SystemBlue = Color(0xFF4766B4)
+val SystemBlue = Color(0xFF0067CE)
 val SystemGreen @Composable get() = if (isAppDark()) Color(0xFF50E2B1) else Color(0xFF007755)
 val SystemOrange @Composable get() = if (isAppDark()) Color(0xFFFFBE77) else Color(0xFFA85507)
 val SystemRed @Composable get() = MaterialTheme.colorScheme.error
 
 private val LightColors = lightColorScheme(
     primary = SystemBlue, onPrimary = Color.White,
-    primaryContainer = Color(0xFFDEE7FF), onPrimaryContainer = Color(0xFF002680),
-    secondary = Color(0xFF52627D), onSecondary = Color.White,
-    background = Color(0xFFF3F5FC), onBackground = Color(0xFF0A101D),
-    surface = Color.White, onSurface = Color(0xFF0A101D),
-    surfaceVariant = Color(0xFFECEFF5), onSurfaceVariant = Color(0xFF58647A),
-    outline = Color(0xFF8994A9), outlineVariant = Color(0xFFDFE4EF),
-    error = Color(0xFFC22F42), onError = Color.White
+    primaryContainer = Color(0xFFE2EFFF), onPrimaryContainer = Color(0xFF073E7E),
+    secondary = Color(0xFF52545A), onSecondary = Color.White,
+    background = Color(0xFFF5F5F7), onBackground = Color(0xFF1D1D1F),
+    surface = Color.White, onSurface = Color(0xFF1D1D1F),
+    surfaceTint = SystemBlue, surfaceContainerLowest = Color.White, surfaceContainerLow = Color(0xFFF5F5F7),
+    surfaceContainer = Color(0xFFF0F0F3), surfaceContainerHigh = Color(0xFFEAEAF0),
+    surfaceContainerHighest = Color(0xFFE5E5EA),
+    surfaceVariant = Color(0xFFEBEBF0), onSurfaceVariant = Color(0xFF555861),
+    outline = Color(0xFF85858D), outlineVariant = Color(0xFFDDDDE2),
+    error = Color(0xFFB72438), onError = Color.White
 )
 
 private val DarkColors = darkColorScheme(
-    primary = Color(0xFFB3C5FF), onPrimary = Color(0xFF061638),
-    primaryContainer = Color(0xFF193268), onPrimaryContainer = Color(0xFFD0DFFF),
-    secondary = Color(0xFFA6B8D5), onSecondary = Color(0xFF0B1021),
-    background = Color(0xFF101522), onBackground = Color(0xFFF5F7FF),
-    surface = Color(0xFF11141D), onSurface = Color(0xFFF5F7FF),
-    surfaceVariant = Color(0xFF1B202C), onSurfaceVariant = Color(0xFF9BA7BC),
-    outline = Color(0xFF65738D), outlineVariant = Color(0xFF242936),
-    error = Color(0xFFFF8492), onError = Color(0xFF37000D)
+    primary = Color(0xFF68ACFF), onPrimary = Color(0xFF061726),
+    primaryContainer = Color(0xFF19344D), onPrimaryContainer = Color(0xFFDCEEFF),
+    secondary = Color(0xFFB4B7C0), onSecondary = Color(0xFF151518),
+    background = Color(0xFF101012), onBackground = Color(0xFFF5F5F7),
+    surface = Color(0xFF202024), onSurface = Color(0xFFF5F5F7),
+    surfaceTint = Color(0xFF68ACFF), surfaceContainerLowest = Color(0xFF141416), surfaceContainerLow = Color(0xFF1A1A1D),
+    surfaceContainer = Color(0xFF222225), surfaceContainerHigh = Color(0xFF2B2B30),
+    surfaceContainerHighest = Color(0xFF35353B),
+    surfaceVariant = Color(0xFF29292E), onSurfaceVariant = Color(0xFFB4B4BE),
+    outline = Color(0xFF858591), outlineVariant = Color(0xFF3B3B42),
+    error = Color(0xFFFF8696), onError = Color(0xFF3C0711)
 )
 
 private val AppTypography = Typography(

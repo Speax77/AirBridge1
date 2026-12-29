@@ -54,7 +54,7 @@ internal class QWallpaperState(context: Context) {
     val file = File(context.filesDir, "wallpaper.jpg")
     var image by mutableStateOf<Bitmap?>(null)
     private var cachedBackdrop by mutableStateOf<Bitmap?>(null)
-    val fluidImage: Bitmap? get() = if (image == null) null else cachedBackdrop
+    val backdropImage: Bitmap? get() = if (image == null) null else cachedBackdrop
     var brightness by mutableFloatStateOf(prefs.getFloat("brightness", .88f).coerceIn(.35f, 1f))
     var tint by mutableFloatStateOf(prefs.getFloat("tint", .60f).coerceIn(.35f, .85f))
     var blur by mutableFloatStateOf(prefs.getFloat("blur", 8f).coerceIn(0f, 28f))
@@ -87,7 +87,7 @@ internal fun QWallpaperHost(content: @Composable () -> Unit) {
             state.publishBackdrop(null)
         } else if (bounds.width > 0 && bounds.height > 0) {
             // Coalesce rapid slider updates without scheduling any work on page swipes.
-            if (state.fluidImage != null) delay(48L)
+            if (state.backdropImage != null) delay(48L)
             var rendered: Bitmap? = null
             try {
                 withContext(Dispatchers.Default) {
@@ -147,7 +147,7 @@ private suspend fun renderBackdrop(
     val downsample = maxOf(w, h).toFloat() / maxOf(bounds.width, bounds.height)
     val result = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
     try {
-        result.eraseColor(if (dark) 0xFF10192D.toInt() else 0xFFF8FBFF.toInt())
+        result.eraseColor(if (dark) 0xFF151519.toInt() else 0xFFF5F5F7.toInt())
         // Bake a single centered cover crop in window aspect ratio, never a per-page crop.
         val crop = wallpaperCoverRect(source.width, source.height, bounds, cacheSize)
         AndroidCanvas(result).drawBitmap(
@@ -230,7 +230,7 @@ internal fun blurWallpaperPass(
 private fun minimumWallpaperTint(dark: Boolean) = if (dark) .60f else .48f
 
 internal fun tintWallpaperPixels(pixels: IntArray, brightness: Float, tint: Float, dark: Boolean) {
-    val base = if (dark) 0xFF10192D.toInt() else 0xFFF8FBFF.toInt()
+    val base = if (dark) 0xFF151519.toInt() else 0xFFF5F5F7.toInt()
     val alpha = tint.coerceAtLeast(minimumWallpaperTint(dark))
     val weight = brightness * (1f - alpha)
     val tableR = IntArray(256) { (it * weight + (base shr 16 and 255) * alpha).roundToInt().coerceIn(0, 255) }
@@ -248,8 +248,8 @@ internal fun QBackdrop(modifier: Modifier = Modifier) {
     val state = LocalQWallpaper.current
     val dark = isAppDark()
     val base = remember(dark) {
-        Brush.linearGradient(if (dark) listOf(Color(0xFF101C32), Color(0xFF101420), Color(0xFF18263B))
-            else listOf(Color(0xFFDCEAF8), Color(0xFFF4F7FC), Color(0xFFDFE8F6)))
+        Brush.linearGradient(if (dark) listOf(Color(0xFF181D25), Color(0xFF101012), Color(0xFF20212A))
+            else listOf(Color(0xFFE3EAF2), Color(0xFFF5F5F7), Color(0xFFE6E3EE)))
     }
     Box(modifier.background(base)
         .onSizeChanged { state?.bounds = it }
@@ -257,7 +257,7 @@ internal fun QBackdrop(modifier: Modifier = Modifier) {
             val offset = position.positionInWindow()
             state?.origin = IntOffset(offset.x.roundToInt(), offset.y.roundToInt())
         }) {
-        val bitmap = state?.fluidImage
+        val bitmap = state?.backdropImage
         if (bitmap != null) {
             val image = remember(bitmap) { bitmap.asImageBitmap() }
             Canvas(Modifier.fillMaxSize()) {
@@ -280,7 +280,7 @@ internal fun QNavLensBackdrop(modifier: Modifier, lens: () -> Rect) {
 @Composable
 private fun QNavWallpaperSample(modifier: Modifier, lens: (() -> Rect)?) {
     val state = LocalQWallpaper.current ?: return
-    val bitmap = state.fluidImage ?: return
+    val bitmap = state.backdropImage ?: return
     val image = remember(bitmap) { bitmap.asImageBitmap() }
     var position by remember { mutableStateOf<IntOffset?>(null) }
     val clip = remember { Path() }

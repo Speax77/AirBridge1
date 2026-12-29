@@ -25,13 +25,6 @@ class BarkSender : Sender {
         ParamSpec("device_key", "Device Key", "Bark 首页的密钥；可粘贴「地址和密钥」或整条推送地址", secret = true),
         ParamSpec("server", "服务器地址", "默认 https://api.day.app，可填自建地址", required = false),
         ParamSpec(
-            "encrypt_key",
-            "加密密钥",
-            "与 Bark「推送加密」的 KEY 一致，推荐 32 位，留空明文发送",
-            required = false,
-            secret = true
-        ),
-        ParamSpec(
             "isArchive",
             "保存到 Bark 历史记录",
             "关闭后通知不进入 Bark 历史记录，验证码等敏感消息更干净",
@@ -84,9 +77,10 @@ class BarkSender : Sender {
         val encryptRaw = config.params["encrypt_key"].orEmpty().trim()
         val encryptBytes = encryptRaw.toByteArray(Charsets.UTF_8)
         if (encryptRaw.isNotEmpty() && encryptBytes.size !in intArrayOf(16, 24, 32)) {
-            return SendResult.Err("加密密钥需要 16、24 或 32 个字符")
+            return SendResult.Err("加密密钥需要 16、24 或 32 个 UTF-8 字节；安全存储失效时请重新填写")
         }
         val encrypted = encryptRaw.isNotEmpty()
+        if (encrypted && base.toHttpUrlOrNull()?.isHttps != true) return SendResult.Err("加密 Bark 通道要求 HTTPS")
         val archive = config.params["isArchive"].orEmpty().trim() != "0"
         val ttlRaw = config.params["ttl"].orEmpty().trim()
         val ttlSeconds = ttlRaw.toLongOrNull()
@@ -131,13 +125,13 @@ class BarkSender : Sender {
             }.toString()
         }
 
-        val payload = encode(content(body))
+        val payload = runCatching { encode(content(body)) }.getOrElse { return SendResult.Err("内容加密失败，消息未发送") }
 
         val result = Http.postJson("$base/push", payload)
-        if (!result.ok) return SendResult.Err(barkError(result.code, result.body))
+        if (!result.ok) return SendResult.Err(if (encrypted) result.safeEncryptedError("Bark") else barkError(result.code, result.body))
         val code = Sign.jsonInt(result.body, "code")
         return if (code == null || code == 200) SendResult.Ok
-        else SendResult.Err(barkError(code, result.body))
+        else SendResult.Err(if (encrypted) "Bark 返回 $code" else barkError(code, result.body))
     }
 
     companion object {

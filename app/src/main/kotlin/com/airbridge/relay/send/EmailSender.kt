@@ -34,7 +34,7 @@ class EmailSender : Sender {
         ParamSpec("password", "授权码", "邮箱的 SMTP 授权码，不是登录密码", secret = true),
         ParamSpec("from", "发件人", "默认与账号相同", required = false),
         ParamSpec("to", "收件人", "iPhone 上登录的那个邮箱"),
-        ParamSpec("security", "加密方式", "ssl / starttls / none，默认 ssl", required = false)
+        ParamSpec("security", "TLS 传输方式", "ssl / starttls，默认 ssl；不是内容端到端加密", required = false)
     )
 
     override fun guide() = listOf(
@@ -57,6 +57,9 @@ class EmailSender : Sender {
             val to = config.params["to"].orEmpty()
             val security = config.params["security"]?.ifBlank { "ssl" } ?: "ssl"
 
+            if (security !in setOf("ssl", "starttls")) {
+                return@withContext SendResult.Err("邮箱仅支持 SSL/TLS 或 STARTTLS，请检查传输加密设置")
+            }
             try {
                 val props = Properties().apply {
                     put("mail.transport.protocol", "smtp")
@@ -65,9 +68,13 @@ class EmailSender : Sender {
                     put("mail.smtp.auth", "true")
                     put("mail.smtp.connectiontimeout", "10000")
                     put("mail.smtp.timeout", "15000")
+                    put("mail.smtp.ssl.checkserveridentity", "true")
                     when (security) {
                         "ssl" -> put("mail.smtp.ssl.enable", "true")
-                        "starttls" -> put("mail.smtp.starttls.enable", "true")
+                        "starttls" -> {
+                            put("mail.smtp.starttls.enable", "true")
+                            put("mail.smtp.starttls.required", "true")
+                        }
                     }
                 }
                 val session = Session.getInstance(props, object : Authenticator() {
@@ -100,7 +107,7 @@ class EmailSender : Sender {
                 Transport.send(message)
                 SendResult.Ok
             } catch (e: Exception) {
-                SendResult.Err(e.message ?: e.javaClass.simpleName)
+                SendResult.Err("SMTP 发送失败，请检查地址、端口、TLS 方式及授权码")
             }
         }
 }

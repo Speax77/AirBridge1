@@ -51,6 +51,9 @@ import androidx.compose.ui.unit.dp
 import com.airbridge.relay.core.AppGraph
 import com.airbridge.relay.core.MessageQueue
 import com.airbridge.relay.data.ChannelConfig
+import com.airbridge.relay.data.ChannelSecretStore
+import com.airbridge.relay.send.BarkSender
+import com.airbridge.relay.send.ContentCipher
 import com.airbridge.relay.send.NtfyTopic
 import com.airbridge.relay.send.ParamInput
 import com.airbridge.relay.send.ParamKind
@@ -58,6 +61,7 @@ import com.airbridge.relay.send.SendResult
 import com.airbridge.relay.send.Sender
 import com.airbridge.relay.send.SenderRegistry
 import kotlinx.coroutines.launch
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 @Composable
 fun ChannelsScreen(revision: Long) {
@@ -94,7 +98,10 @@ fun ChannelsScreen(revision: Long) {
                             autoEnable = true
                             editing = sender
                         } else {
-                            AppGraph.settings.updateChannel(config.copy(enabled = false))
+                            if (!AppGraph.settings.updateChannel(config.copy(enabled = false))) {
+                                autoEnable = false
+                                editing = sender
+                            }
                         }
                     })
                 }
@@ -132,7 +139,7 @@ private fun ChannelRow(
                     Icon(
                         Icons.Rounded.Lock,
                         contentDescription = null,
-                        tint = mutedTextColor(),
+                        tint = if (config.params.values.contains(ChannelSecretStore.UNAVAILABLE)) SystemOrange else mutedTextColor(),
                         modifier = Modifier.size(13.dp)
                     )
                 }
@@ -171,6 +178,9 @@ private fun ChannelSheet(
             putAll(initial.params)
         }
     }
+    val supportsEncryption = sender.id in setOf("bark", "ntfy", "webhook")
+    var encryptionEnabled by remember { mutableStateOf(supportsEncryption && initial.params["encrypt_key"].orEmpty().isNotBlank()) }
+    var encryptionKey by remember { mutableStateOf(initial.params["encrypt_key"].orEmpty()) }
     var testing by remember { mutableStateOf(false) }
     var resultOk by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
@@ -191,7 +201,29 @@ private fun ChannelSheet(
                     ?.let { "已从粘贴的内容里取出「$it」" }
             }
         }
-        return ChannelConfig(sender.id, enabled, params)
+        val finalParams = if (supportsEncryption) {
+            if (encryptionEnabled) (params - "encrypt_key") + ("encrypt_key" to encryptionKey.trim())
+            else params - "encrypt_key"
+        } else params
+        return ChannelConfig(sender.id, enabled, finalParams)
+    }
+
+    fun validate(config: ChannelConfig): Boolean {
+        val error = when {
+            supportsEncryption && encryptionEnabled && android.os.Build.VERSION.SDK_INT < 23 ->
+                "此 Android 版本不能安全存储内容密钥（需 Android 6.0+）"
+            supportsEncryption && encryptionEnabled &&
+                !(if (sender.id == "bark") ContentCipher.validBarkKey(encryptionKey.trim()) else ContentCipher.validKey(encryptionKey.trim())) ->
+                "加密密钥无效，请重新填写或生成密钥"
+            sender.id == "email" && config.params["security"].orEmpty().ifBlank { "ssl" } !in setOf("ssl", "starttls") ->
+                "请选择 SSL/TLS 或 STARTTLS"
+            else -> null
+        }
+        if (error != null) {
+            message = error
+            resultOk = false
+        }
+        return error == null
     }
 
     val guide = remember(sender) { sender.guide() }
@@ -242,17 +274,21 @@ private fun ChannelSheet(
                 DesktopPairingCard(
                     params = values.toMap(),
                     onPaired = { paired ->
-                        values.clear()
-                        values.putAll(paired)
-                        enabled = true
-                        extractedNote = null
-                        message = "配对成功，可以发送测试了"
-                        resultOk = true
-                        AppGraph.settings.updateChannel(ChannelConfig(sender.id, true, paired))
+                        if (AppGraph.settings.updateChannel(ChannelConfig(sender.id, true, paired))) {
+                            values.clear()
+                            values.putAll(paired)
+                            enabled = true
+                            extractedNote = null
+                            message = "配对成功，可以发送测试了"
+                            resultOk = true
+                        } else {
+                            resultOk = false
+                            message = "配对密钥安全存储失败，未保存"
+                        }
                     }
                 )
             } else {
-                sender.params().forEach { spec ->
+                sender.params().filterNot { sender.id == "email" && it.key == "security" }.forEach { spec ->
                     if (spec.kind == ParamKind.SWITCH) {
                         val checked = values[spec.key].orEmpty().let { it.isEmpty() || it == "1" }
                         ParamSwitchField(
@@ -288,6 +324,50 @@ private fun ChannelSheet(
                 }
             }
 
+            Spacer(Modifier.height(10.dp))
+            SectionCaption("加密设置")
+            Spacer(Modifier.height(8.dp))
+            val transport = when (sender.id) {
+                "email" -> "TLS（邮件服务器可阅读内容）"
+                "desktop", "webhook" -> "HTTPS"
+                "bark" -> if (BarkSender.normalizeServer(values["server"].orEmpty()).toHttpUrlOrNull()?.isHttps == true) "HTTPS" else "HTTP（未加密）"
+                else -> if (values["server"].orEmpty().ifBlank { "https://ntfy.sh" }.toHttpUrlOrNull()?.isHttps == true) "HTTPS" else "HTTP / 地址待核对"
+            }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("传输安全", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                Text(transport, style = MaterialTheme.typography.bodySmall, color = mutedTextColor())
+            }
+            Spacer(Modifier.height(12.dp))
+            when {
+                supportsEncryption -> {
+                    ParamSwitchField("内容加密", if (encryptionEnabled) "接收端须配置相同密钥" else "关闭时服务端可读取消息内容",
+                        encryptionEnabled, { encryptionEnabled = it; message = null })
+                    if (encryptionEnabled) {
+                        val details = when (sender.id) {
+                            "bark" -> "Bark 客户端选择 AES256 / GCM（或与现有密钥位数一致）。"
+                            "ntfy" -> "AES-256-GCM，仅 Q 接收端支持；两台设备使用相同密钥。"
+                            else -> "AES-256-GCM，目标服务须支持 Q v1 加密信封。"
+                        }
+                        Text(details, style = MaterialTheme.typography.bodySmall, color = mutedTextColor(),
+                            modifier = Modifier.padding(vertical = 8.dp))
+                        EncryptionKeyField(encryptionKey, { encryptionKey = it; message = null }, bark = sender.id == "bark")
+                    }
+                }
+                sender.id == "desktop" -> {
+                    Text("内容加密 · AES-256-GCM（扫码配对）", color = mutedTextColor(), style = MaterialTheme.typography.bodyMedium)
+                }
+                sender.id == "email" -> {
+                    Text("SMTP TLS 方式", style = MaterialTheme.typography.bodySmall, color = mutedTextColor())
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf("ssl" to "SSL/TLS", "starttls" to "STARTTLS").forEach { (key, label) ->
+                            GlassButton(label, { values["security"] = key; message = null }, modifier = Modifier.weight(1f),
+                                primary = values["security"].orEmpty().ifBlank { "ssl" } == key)
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(16.dp))
+
             extractedNote?.let { note ->
                 Text(
                     note,
@@ -314,7 +394,13 @@ private fun ChannelSheet(
                 GlassButton(
                     text = "保存",
                     onClick = {
-                        AppGraph.settings.updateChannel(currentConfig())
+                        val config = currentConfig()
+                        if (!validate(config)) return@GlassButton
+                        if (!AppGraph.settings.updateChannel(config)) {
+                            resultOk = false
+                            message = "安全存储失败，设置未保存"
+                            return@GlassButton
+                        }
                         AppGraph.scope.launch { MessageQueue.flush(context.applicationContext) }
                         onDismiss()
                     },
@@ -325,19 +411,25 @@ private fun ChannelSheet(
                     text = if (testing) "发送中…" else "测试",
                     onClick = {
                         val config = currentConfig()
+                        if (!validate(config)) return@GlassButton
                         testing = true
                         message = null
                         scope.launch {
                             val result = runCatching { sender.send(context, testEvent(), config) }
-                                .getOrElse { SendResult.Err(it.message ?: "发送失败") }
+                                .getOrElse { SendResult.Err("发送失败，请检查通道设置") }
                             testing = false
                             resultOk = result is SendResult.Ok
                             if (result is SendResult.Ok) {
                                 // 测试成功后直接保存并启用，避免用户以为已生效却忘了点保存
-                                enabled = true
-                                AppGraph.settings.updateChannel(config.copy(enabled = true))
-                                AppGraph.scope.launch { MessageQueue.flush(context.applicationContext) }
-                                message = "测试发送成功，已保存并启用这个通道"
+                                if (AppGraph.settings.updateChannel(config.copy(enabled = true))) {
+                                    enabled = true
+                                    AppGraph.scope.launch { MessageQueue.flush(context.applicationContext) }
+                                    message = if (sender.isEncrypted(config)) "服务端已接受测试，设置已保存；请确认接收端能够解密。"
+                                        else "测试发送成功，已保存并启用这个通道"
+                                } else {
+                                    resultOk = false
+                                    message = "测试已发送，但安全存储失败，设置未保存"
+                                }
                             } else {
                                 message = "测试失败：${(result as SendResult.Err).message}"
                             }

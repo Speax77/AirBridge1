@@ -30,6 +30,7 @@ object ImageStore {
 
     private val downloadClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
+            .followSslRedirects(false)
             .connectTimeout(10, TimeUnit.SECONDS)
             .readTimeout(20, TimeUnit.SECONDS)
             .build()
@@ -144,14 +145,24 @@ object ImageStore {
     /** 接收端下载 ntfy 附件里的图片，保存到 inbox_images。 */
     fun downloadInbox(context: Context, url: String, nameHint: String, mimeHint: String, token: String = ""): EventImage? {
         if (!url.startsWith("http://", ignoreCase = true) && !url.startsWith("https://", ignoreCase = true)) return null
-        val bytes = runCatching {
+        val bytes = downloadBytes(url, token, MAX_BYTES) ?: return null
+        if (bytes.isEmpty()) return null
+        val mime = detectMime(bytes, "")
+        // 下载到的不是可识别图片（如错误页面）时直接放弃，保留文字消息
+        if (!mime.startsWith("image/")) return null
+        val name = nameHint.ifBlank { "image.${extFor(mime)}" }
+        return saveBytes(bytes, mime, name, inboxDir(context))
+    }
+
+    /** Authenticated attachments may carry a small IV/tag overhead in addition to the image limit. */
+    internal fun downloadBytes(url: String, token: String, maxBytes: Int): ByteArray? = runCatching {
             val builder = Request.Builder().url(url)
             if (token.isNotBlank()) builder.header("Authorization", "Bearer $token")
             downloadClient.newCall(builder.build()).execute().use { response ->
-                if (!response.isSuccessful) return null
-                val body = response.body ?: return null
+                if (!response.isSuccessful) return@runCatching null
+                val body = response.body ?: return@runCatching null
                 val declared = body.contentLength()
-                if (declared > MAX_BYTES) return null
+                if (declared > maxBytes) return@runCatching null
                 val input = body.byteStream()
                 val out = ByteArrayOutputStream()
                 val buffer = ByteArray(16 * 1024)
@@ -160,19 +171,12 @@ object ImageStore {
                     val read = input.read(buffer)
                     if (read <= 0) break
                     total += read
-                    if (total > MAX_BYTES) return null
+                    if (total > maxBytes) return@runCatching null
                     out.write(buffer, 0, read)
                 }
                 out.toByteArray()
             }
-        }.getOrNull() ?: return null
-        if (bytes.isEmpty()) return null
-        val mime = detectMime(bytes, "")
-        // 下载到的不是可识别图片（如错误页面）时直接放弃，保留文字消息
-        if (!mime.startsWith("image/")) return null
-        val name = nameHint.ifBlank { "image.${extFor(mime)}" }
-        return saveBytes(bytes, mime, name, inboxDir(context))
-    }
+        }.getOrNull()
 
     /** 给系统通知解码静态预览图（动图取第一帧）。 */
     fun decodeForNotification(path: String, maxDim: Int = 1080): Bitmap? =

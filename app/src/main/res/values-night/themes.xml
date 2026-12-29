@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="Theme.AirBridge" parent="android:Theme.Material.NoActionBar">
-        <item name="android:windowBackground">#080A10</item>
-        <item name="android:colorAccent">#2357FF</item>
+        <item name="android:windowBackground">#101012</item>
+        <item name="android:colorAccent">#68ACFF</item>
     </style>
 </resources>

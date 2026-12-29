@@ -34,6 +34,8 @@ import androidx.compose.material.icons.rounded.PhoneForwarded
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.Sms
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -57,8 +59,6 @@ import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.airbridge.relay.ui.fluid.FluidSphere
-import com.airbridge.relay.ui.fluid.FluidStatus
 import com.airbridge.relay.data.MessageEntity
 import com.airbridge.relay.core.AppGraph
 import com.airbridge.relay.core.MessageQueue
@@ -114,7 +114,9 @@ fun HomeScreen(
     val state = rememberSetupState(status, revision)
     val serviceRunning by RelayService.running.collectAsStateWithLifecycle()
     val listening = remember(revision) { AppGraph.settings.listening }
-    val rules = remember(revision) { AppGraph.settings.rules }
+    val forwarding = remember(revision) { AppGraph.settings.forwarding }
+    var showNotificationApps by rememberSaveable { mutableStateOf(false) }
+    var showForwardingReview by rememberSaveable { mutableStateOf(false) }
     var diagnostics by rememberSaveable { mutableStateOf(false) }
     val callForward = remember(revision) { AppGraph.settings.callForward }
     val callForwardActive = remember(revision) { AppGraph.settings.callForwardActive }
@@ -133,13 +135,12 @@ fun HomeScreen(
         }.timeInMillis
     }
     val sentToday by remember(dao, todayStart) { dao.sentSince(todayStart) }.collectAsStateWithLifecycle(initialValue = 0)
-    val fluidStatus = when {
-        !listening -> FluidStatus.OFF
-        rules.paused -> FluidStatus.PAUSED
-        !serviceRunning || !state.channelReady || recent?.firstOrNull()?.status == MessageEntity.STATUS_FAILED -> FluidStatus.ERROR
-        else -> FluidStatus.NORMAL
+    val particleStatus = when {
+        !listening -> ParticleStatus.OFF
+        forwarding.paused -> ParticleStatus.PAUSED
+        !serviceRunning || !state.channelReady || recent?.firstOrNull()?.status == MessageEntity.STATUS_FAILED -> ParticleStatus.ERROR
+        else -> ParticleStatus.NORMAL
     }
-    val wallpaper = LocalQWallpaper.current
 
     // 权限弹窗的按钮在屏幕底部，弹窗切换的空隙里连点会落到下面的按钮上，
     // 所以请求进行中和刚结束的一小段时间不响应。
@@ -168,8 +169,12 @@ fun HomeScreen(
     }
 
     fun startListening() {
+        if (AppGraph.settings.forwarding.requiresReview) {
+            showForwardingReview = true
+            return
+        }
         AppGraph.settings.setListening(true)
-        AppGraph.settings.updateRules { it.copy(paused = false) }
+        AppGraph.settings.updateForwarding { it.copy(paused = false) }
         runCatching { RelayService.start(context) }
         AppGraph.scope.launch { MessageQueue.flush(context) }
     }
@@ -180,9 +185,10 @@ fun HomeScreen(
     }
 
     val heading = when {
+        forwarding.requiresReview -> "待确认转发"
         !listening -> "已关闭监听"
         !serviceRunning -> "服务未启动"
-        rules.paused -> "已暂停"
+        forwarding.paused -> "已暂停"
         else -> "正在监听"
     }
     val (bgDone, bgTotal) = remember(status, revision) {
@@ -203,14 +209,11 @@ fun HomeScreen(
     ) {
         item {
             Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                FluidSphere(
-                    status = fluidStatus,
+                ParticleSphere(
+                    status = particleStatus,
                     modifier = Modifier.size(224.dp),
                     messageId = recent?.let { it.firstOrNull()?.id ?: 0L } ?: -1L,
-                    active = active,
-                    background = wallpaper?.fluidImage,
-                    backdropOrigin = wallpaper?.origin,
-                    backdropBounds = wallpaper?.bounds
+                    active = active
                 )
                 Spacer(Modifier.height(12.dp))
                 AnimatedContent(targetState = heading, transitionSpec = {
@@ -218,6 +221,11 @@ fun HomeScreen(
                         (fadeOut(tween(95)) + slideOutVertically(tween(140)) { -it / 5 })
                 }, label = "status") { value ->
                     Text(value, style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
+                }
+                if (forwarding.requiresReview) {
+                    Text("新版已移除旧筛选设置，监听暂停。请核对下方转发类型与通知来源后再开启。",
+                        style = MaterialTheme.typography.bodySmall, color = mutedTextColor(),
+                        textAlign = TextAlign.Center, modifier = Modifier.padding(top = 8.dp))
                 }
                 if (!state.channelReady) {
                     Row(
@@ -248,14 +256,14 @@ fun HomeScreen(
                 Spacer(Modifier.height(14.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     when {
-                        !listening -> GlassButton("开启监听", ::startListening, Modifier.weight(1f), icon = Icons.Rounded.PowerSettingsNew)
+                        !listening -> GlassButton(if (forwarding.requiresReview) "确认并开启" else "开启监听", ::startListening, Modifier.weight(1f), icon = Icons.Rounded.PowerSettingsNew)
                         !serviceRunning -> GlassButton("启动服务", ::startListening, Modifier.weight(1f), icon = Icons.Rounded.PlayArrow)
-                        rules.paused -> GlassButton("恢复转发", {
-                            AppGraph.settings.updateRules { it.copy(paused = false) }
+                        forwarding.paused -> GlassButton("恢复转发", {
+                            AppGraph.settings.updateForwarding { it.copy(paused = false) }
                             AppGraph.scope.launch { MessageQueue.flush(context) }
                         }, Modifier.weight(1f), icon = Icons.Rounded.PlayArrow)
                         else -> GlassButton("暂停转发", {
-                            AppGraph.settings.updateRules { it.copy(paused = true) }
+                            AppGraph.settings.updateForwarding { it.copy(paused = true) }
                         }, Modifier.weight(1f), icon = Icons.Rounded.Pause)
                     }
                     if (listening) GlassButton("关闭监听", ::stopListening, Modifier.weight(1f), primary = false,
@@ -266,19 +274,23 @@ fun HomeScreen(
         item {
             Spacer(Modifier.height(if (height < 735) 21.dp else 32.dp))
             Row(Modifier.fillMaxWidth()) {
-                ForwardToggle(Icons.Outlined.Sms, "短信", rules.smsEnabled, Modifier.weight(1f)) { on ->
-                    AppGraph.settings.updateRules { it.copy(smsEnabled = on) }
+                ForwardToggle(Icons.Outlined.Sms, "短信", forwarding.smsEnabled, Modifier.weight(1f)) { on ->
+                    AppGraph.settings.updateForwarding { it.copy(smsEnabled = on) }
                 }
-                ForwardToggle(Icons.Outlined.Notifications, "通知", rules.notificationEnabled, Modifier.weight(1f)) { on ->
-                    AppGraph.settings.updateRules { it.copy(notificationEnabled = on) }
+                ForwardToggle(Icons.Outlined.Notifications, "通知", forwarding.notificationEnabled, Modifier.weight(1f)) { on ->
+                    AppGraph.settings.updateForwarding { it.copy(notificationEnabled = on) }
+                    if (on && forwarding.notificationPackages.isEmpty()) showNotificationApps = true
                 }
-                ForwardToggle(Icons.Outlined.Call, "来电", rules.callEnabled, Modifier.weight(1f)) { on ->
-                    AppGraph.settings.updateRules { it.copy(callEnabled = on) }
+                ForwardToggle(Icons.Outlined.Call, "来电", forwarding.callEnabled, Modifier.weight(1f)) { on ->
+                    AppGraph.settings.updateForwarding { it.copy(callEnabled = on) }
                 }
             }
             Spacer(Modifier.height(if (height < 735) 15.dp else 27.dp))
         }
         item {
+            ActionLine(Icons.Outlined.Apps, "通知来源", "已选 ${forwarding.notificationPackages.size}") {
+                showNotificationApps = true
+            }
             ActionLine(Icons.Outlined.MonitorHeart, "运行状况", "${ok.count { it }} / ${ok.size}") { diagnostics = true }
             ActionLine(Icons.Outlined.Shield, when {
                 listening && !serviceRunning && DeviceOem.isHuaweiLike -> "鸿蒙服务可能被回收"
@@ -293,6 +305,33 @@ fun HomeScreen(
             val count = with(callOptions) { listOf(showArea, showTime, showRingDuration, showContact, showViaNumber, showForwarded).count { it } }
             ActionLine(Icons.Outlined.PhoneInTalk, "来电通知内容", "$count / 6") { showCallOptions = true }
         }
+    }
+
+    if (showNotificationApps) {
+        NotificationAppsSheet(revision) { showNotificationApps = false }
+    }
+
+    if (showForwardingReview) {
+        val sources = buildList {
+            if (forwarding.smsEnabled) add("短信")
+            if (forwarding.notificationEnabled && forwarding.notificationPackages.isNotEmpty()) {
+                add("通知（已选 ${forwarding.notificationPackages.size} 个 App）")
+            }
+            if (forwarding.callEnabled) add("来电")
+        }.joinToString("、").ifEmpty { "无" }
+        AlertDialog(
+            onDismissRequest = { showForwardingReview = false },
+            title = { Text("确认转发范围") },
+            text = { Text("即将开启：$sources。消息将发送至已启用的推送通道，旧关键词和免打扰设置不再生效。") },
+            confirmButton = {
+                TextButton(onClick = {
+                    showForwardingReview = false
+                    AppGraph.settings.confirmForwardingScope()
+                    startListening()
+                }) { Text("确认开启") }
+            },
+            dismissButton = { TextButton(onClick = { showForwardingReview = false }) { Text("返回检查") } }
+        )
     }
 
     if (diagnostics) {

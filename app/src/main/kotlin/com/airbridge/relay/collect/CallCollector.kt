@@ -71,7 +71,7 @@ object CallCollector {
         lastState = state
         val app = context.applicationContext
         val settings = AppGraph.settings
-        val listening = settings.listening && !settings.receiverRole && settings.rules.callEnabled
+        val listening = settings.listening && !settings.receiverRole && settings.forwarding.callEnabled
         when (state) {
             TelephonyManager.CALL_STATE_RINGING -> {
                 val now = System.currentTimeMillis()

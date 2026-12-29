@@ -5,6 +5,8 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.MutatePriority
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.FlingBehavior
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.ScrollScope
@@ -25,6 +27,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.SaveableStateHolder
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusTarget
@@ -33,6 +37,8 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.unit.LayoutDirection
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.yield
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.ceil
@@ -52,15 +58,16 @@ internal class TabPager<T : Any>(
     val settled: T get() = tabs[state.settledPage]
     val position: Float get() = state.currentPage + state.currentPageOffsetFraction
 
+    private var selection: Job? = null
+
     fun select(tab: T) {
         val index = tabs.indexOf(tab)
         if (index < 0) return
-        scope.launch {
-            if (abs(index - state.currentPage) <= 1) {
-                state.animateScrollToPage(index, animationSpec = TabSpring)
-            } else {
-                slideTo(index)
-            }
+        selection?.cancel()
+        selection = scope.launch {
+            // 让同一次抬手的手势先结束，随后以用户输入优先级取消旧吸附。
+            yield()
+            slideTo(index)
         }
     }
 
@@ -71,9 +78,10 @@ internal class TabPager<T : Any>(
             requestScrollToPage(index)
             return@with
         }
-        scroll {
+        scroll(MutatePriority.UserInput) {
             val distance = (index - (currentPage + currentPageOffsetFraction)) * width
             updateTargetPage(index)
+            if (abs(distance) < .5f) return@scroll
             var consumed = 0f
             animate(0f, distance, animationSpec = tween((240 + abs(distance / width) * 38).toInt())) { value, _ ->
                 consumed += scrollBy(value - consumed)
@@ -83,6 +91,7 @@ internal class TabPager<T : Any>(
 
     // 通知、扫码等外部导航要直接落到目标页，不能经过其他标签触发页面操作。
     fun open(tab: T) {
+        selection?.cancel()
         state.requestScrollToPage(tabs.indexOf(tab).coerceAtLeast(0))
     }
 }
@@ -168,6 +177,47 @@ private class LensScrollState(
     override fun dispatchRawDelta(delta: Float): Float {
         val scale = ratio()
         return pager.dispatchRawDelta(delta * scale) / scale
+    }
+}
+
+internal fun barTapIndex(x: Float, width: Float, count: Int, rtl: Boolean): Int? {
+    if (width <= 0f || count <= 0 || !x.isFinite() || x < 0f || x > width) return null
+    val slot = (x / width * count).toInt().coerceIn(0, count - 1)
+    return if (rtl) count - 1 - slot else slot
+}
+
+@Composable
+internal fun Modifier.lensTap(count: Int, onPress: (Boolean) -> Unit, onTap: (Int) -> Unit): Modifier {
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val press = rememberUpdatedState(onPress)
+    val tap = rememberUpdatedState(onTap)
+    // 从 Initial pass 观察短触摸，滚动吸附期间也能点击；拖动仍由原 scrollable 处理。
+    return pointerInput(count, rtl) {
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            var moved = false
+            press.value(true)
+            try {
+                do {
+                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                    if (event.changes.count { it.pressed } > 1) moved = true
+                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                    val delta = change.position - down.position
+                    if (delta.getDistance() > viewConfiguration.touchSlop) {
+                        moved = true
+                        press.value(false)
+                    }
+                    if (!change.pressed) {
+                        if (!moved && change.previousPressed && change.position.y in 0f..size.height.toFloat()) {
+                            barTapIndex(change.position.x, size.width.toFloat(), count, rtl)?.let(tap.value)
+                        }
+                        break
+                    }
+                } while (true)
+            } finally {
+                press.value(false)
+            }
+        }
     }
 }
 

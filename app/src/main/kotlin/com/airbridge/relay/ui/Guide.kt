@@ -876,9 +876,14 @@ private fun BarkChannelStep(onTestResult: (Boolean?) -> Unit) {
                     val params = buildMap {
                         put("device_key", deviceKey)
                         if (server.isNotBlank()) put("server", server.trim())
+                        initial.params["encrypt_key"]?.takeIf { it.isNotBlank() }?.let { put("encrypt_key", it) }
                     }
                     val config = ChannelConfig("bark", enabled = true, params = params)
-                    AppGraph.settings.updateChannel(config)
+                    if (!AppGraph.settings.updateChannel(config)) {
+                        resultOk = false
+                        message = "安全存储失败，设置未保存"
+                        return@GlassButton
+                    }
                     busy = true
                     message = null
                     scope.launch {
@@ -991,9 +996,14 @@ private fun NtfyChannelStep(onTestResult: (Boolean?) -> Unit) {
                     put("topic", cleanTopic)
                     if (server.isNotBlank()) put("server", server.trim())
                     if (token.isNotBlank()) put("token", token.trim())
+                    initial.params["encrypt_key"]?.takeIf { it.isNotBlank() }?.let { put("encrypt_key", it) }
                 }
                 val config = ChannelConfig("ntfy", enabled = true, params = params)
-                AppGraph.settings.updateChannel(config)
+                if (!AppGraph.settings.updateChannel(config)) {
+                    resultOk = false
+                    message = "安全存储失败，设置未保存"
+                    return@GlassButton
+                }
                 busy = true
                 message = null
                 scope.launch {

@@ -25,48 +25,6 @@ enum class ThemeMode {
     DARK
 }
 
-@Serializable
-enum class QuietRepeat { DAILY, WORKDAYS, REST_DAYS, WEEKDAYS, WEEKENDS, CUSTOM }
-
-@Serializable
-data class Rules(
-    /** 总开关：关掉后什么都不转发，但采集和队列保留。 */
-    val paused: Boolean = false,
-    val smsEnabled: Boolean = true,
-    val notificationEnabled: Boolean = false,
-    val callEnabled: Boolean = true,
-    /** MODE_BLACKLIST：转发除名单外的全部通知；MODE_WHITELIST：只转发名单内的通知 */
-    val notificationMode: String = MODE_BLACKLIST,
-    val notificationPackages: Set<String> = DEFAULT_PACKAGES,
-    val keywordInclude: List<String> = emptyList(),
-    val keywordExclude: List<String> = emptyList(),
-    val quietHoursEnabled: Boolean = false,
-    val quietStartMinute: Int = 23 * 60,
-    val quietEndMinute: Int = 7 * 60,
-    val onlyUrgentInQuietHours: Boolean = true,
-    val dedupeSeconds: Int = 30,
-    // 旧配置没有重复字段，沿用原先每天生效的行为。自选星期按 ISO 编号，周一为 1。
-    val quietRepeat: QuietRepeat = QuietRepeat.DAILY,
-    val quietWeekdays: Set<Int> = setOf(1, 2, 3, 4, 5)
-) {
-    companion object {
-        const val MODE_BLACKLIST = "BLACKLIST"
-        const val MODE_WHITELIST = "WHITELIST"
-
-        val DEFAULT_PACKAGES: Set<String> = setOf(
-            "com.airbridge.relay",
-            "com.android.systemui",
-            "com.android.settings",
-            "com.android.launcher3",
-            "com.miui.home",
-            "com.miui.securitycenter",
-            "com.hihonor.launcher",
-            "com.hihonor.systemmanager",
-            "com.huawei.systemmanager"
-        )
-    }
-}
-
 /**
  * 接收端配置。
  *
@@ -79,13 +37,15 @@ data class ReceiverConfig(
     val enabled: Boolean = false,
     val server: String = "https://ntfy.sh",
     val topic: String = "",
-    val token: String = ""
+    val token: String = "",
+    val encryptionKey: String = ""
 ) {
     /** 主题名相当于密码，按 ntfy 的规则只保留字母、数字、下划线和连字符。 */
     fun normalized(): ReceiverConfig = copy(
         server = server.trim().ifBlank { "https://ntfy.sh" }.trimEnd('/'),
         topic = topic.trim().replace(Regex("[^A-Za-z0-9_-]+"), "-").trim('-'),
-        token = token.trim()
+        token = token.trim(),
+        encryptionKey = encryptionKey.trim()
     )
 }
 
@@ -132,7 +92,9 @@ class SettingsRepository(context: Context) {
     val revision: StateFlow<Long> = _revision
 
     @Volatile
-    var rules: Rules = read(KEY_RULES, Rules())
+    var forwarding: ForwardingPreferences = migrateForwardingPreferences(
+        json, prefs.getString(KEY_FORWARDING, null), prefs.getString(LEGACY_FORWARDING_KEY, null)
+    )
         private set
 
     @Volatile
@@ -143,8 +105,12 @@ class SettingsRepository(context: Context) {
     var callDetailOptions: CallDetailOptions = read(KEY_CALL_DETAIL_OPTIONS, CallDetailOptions())
         private set
 
+    private var protectedReceiver: ReceiverConfig = read(KEY_RECEIVER, ReceiverConfig())
+
     @Volatile
-    var receiver: ReceiverConfig = read(KEY_RECEIVER, ReceiverConfig())
+    var receiver: ReceiverConfig = protectedReceiver.copy(
+        encryptionKey = restoreSecret("receiver", protectedReceiver.encryptionKey)
+    )
         private set
 
     /**
@@ -183,8 +149,12 @@ class SettingsRepository(context: Context) {
     var language: String = prefs.getString(KEY_LANGUAGE, "zh").orEmpty().ifBlank { "zh" }
         private set
 
+    private var protectedChannels: List<ChannelConfig> = read(KEY_CHANNELS, emptyList())
+
     @Volatile
-    var channels: List<ChannelConfig> = read(KEY_CHANNELS, emptyList())
+    var channels: List<ChannelConfig> = protectedChannels.map { channel ->
+        mapContentKey(channel) { restoreSecret(channel.id, it) }
+    }
         private set
 
     var recentPackages: List<String> = read(KEY_RECENT_PACKAGES, emptyList())
@@ -205,7 +175,7 @@ class SettingsRepository(context: Context) {
 
     /** 总监听开关：关闭后停止前台服务、不再采集和转发，重新打开 App 或重启手机后保持关闭。 */
     @Volatile
-    var listening: Boolean = prefs.getBoolean(KEY_LISTENING, true)
+    var listening: Boolean = prefs.getBoolean(KEY_LISTENING, true) && (receiverRole || !forwarding.requiresReview)
         private set
 
     /** 隐藏后台：开启后 App 不出现在最近任务列表，避免随手一键清理时误删。 */
@@ -216,6 +186,34 @@ class SettingsRepository(context: Context) {
     var backgroundConfirmed: Set<String> =
         prefs.getStringSet(KEY_BACKGROUND_CONFIRMED, emptySet())?.toSet().orEmpty()
         private set
+
+    init {
+        // Upgrade legacy plaintext content keys only after successful AndroidKeyStore wrapping.
+        // If the keystore is unavailable, preserve disk values but prohibit encrypted sends until reconfigured.
+        val migratedReceiver = protectedReceiver.copy(
+            encryptionKey = migrateSecret("receiver", protectedReceiver.encryptionKey)
+        )
+        if (migratedReceiver != protectedReceiver && prefs.edit()
+                .putString(KEY_RECEIVER, json.encodeToString(migratedReceiver)).commit()) {
+            protectedReceiver = migratedReceiver
+            receiver = migratedReceiver.copy(encryptionKey = restoreSecret("receiver", migratedReceiver.encryptionKey))
+        }
+        val migratedChannels = protectedChannels.map { channel ->
+            mapContentKey(channel) { migrateSecret(channel.id, it) }
+        }
+        if (migratedChannels != protectedChannels && prefs.edit()
+                .putString(KEY_CHANNELS, json.encodeToString(migratedChannels)).commit()) {
+            protectedChannels = migratedChannels
+            channels = migratedChannels.map { channel -> mapContentKey(channel) { restoreSecret(channel.id, it) } }
+        }
+        if (!prefs.contains(KEY_FORWARDING) || prefs.contains(LEGACY_FORWARDING_KEY) || (!receiverRole && forwarding.requiresReview)) {
+            prefs.edit()
+                .putString(KEY_FORWARDING, json.encodeToString(forwarding))
+                .remove(LEGACY_FORWARDING_KEY)
+                .putBoolean(KEY_LISTENING, listening)
+                .apply()
+        }
+    }
 
     fun setBackgroundStepConfirmed(stepKey: String, confirmed: Boolean) {
         val next = if (confirmed) backgroundConfirmed + stepKey else backgroundConfirmed - stepKey
@@ -233,6 +231,7 @@ class SettingsRepository(context: Context) {
     }
 
     fun setListening(enabled: Boolean) {
+        if (enabled && !receiverRole && forwarding.requiresReview) return
         if (listening == enabled) return
         listening = enabled
         prefs.edit().putBoolean(KEY_LISTENING, enabled).apply()
@@ -252,9 +251,19 @@ class SettingsRepository(context: Context) {
         prefs.edit().putBoolean(KEY_SWIPE_HINT_SHOWN, true).apply()
     }
 
-    fun updateRules(block: (Rules) -> Rules) {
-        rules = block(rules)
-        write(KEY_RULES, rules)
+    fun updateForwarding(block: (ForwardingPreferences) -> ForwardingPreferences) {
+        val next = block(forwarding)
+        forwarding = next.copy(
+            notificationPackages = next.notificationPackages - ForwardingPreferences.EXCLUDED_PACKAGES,
+            requiresReview = forwarding.requiresReview
+        )
+        write(KEY_FORWARDING, forwarding)
+    }
+
+    fun confirmForwardingScope() {
+        if (!forwarding.requiresReview) return
+        forwarding = forwarding.copy(requiresReview = false)
+        write(KEY_FORWARDING, forwarding)
     }
 
     fun updateCallForward(block: (CallForwardConfig) -> CallForwardConfig) {
@@ -267,15 +276,28 @@ class SettingsRepository(context: Context) {
         write(KEY_CALL_DETAIL_OPTIONS, callDetailOptions)
     }
 
-    fun updateReceiver(block: (ReceiverConfig) -> ReceiverConfig) {
-        receiver = block(receiver).normalized()
-        write(KEY_RECEIVER, receiver)
+    @Synchronized
+    fun updateReceiver(block: (ReceiverConfig) -> ReceiverConfig): Boolean {
+        val next = block(receiver).normalized()
+        val protected = if (next.encryptionKey == receiver.encryptionKey) protectedReceiver.encryptionKey
+            else ChannelSecretStore.protect("receiver", next.encryptionKey) ?: return false
+        val stored = next.copy(encryptionKey = protected)
+        if (!prefs.edit().putString(KEY_RECEIVER, json.encodeToString(stored)).commit()) return false
+        protectedReceiver = stored
+        receiver = next
+        bump()
+        return true
     }
 
     fun setReceiverRole(value: Boolean) {
         if (receiverRole == value) return
+        val editor = prefs.edit().putBoolean(KEY_RECEIVER_ROLE, value)
+        if (!value && forwarding.requiresReview) {
+            listening = false
+            editor.putBoolean(KEY_LISTENING, false)
+        }
         receiverRole = value
-        prefs.edit().putBoolean(KEY_RECEIVER_ROLE, value).apply()
+        editor.apply()
         bump()
     }
 
@@ -311,10 +333,37 @@ class SettingsRepository(context: Context) {
 
     fun channel(id: String): ChannelConfig = channels.firstOrNull { it.id == id } ?: ChannelConfig(id)
 
-    fun updateChannel(config: ChannelConfig) {
+    @Synchronized
+    fun updateChannel(config: ChannelConfig): Boolean {
+        val keyName = ChannelSecretStore.contentKeyName(config.id)
+        val previous = channel(config.id)
+        val previousStored = protectedChannels.firstOrNull { it.id == config.id }
+        val protected = if (keyName == null || keyName !in config.params) config else {
+            val value = config.params[keyName].orEmpty()
+            val wrapped = if (value == previous.params[keyName]) previousStored?.params?.get(keyName).orEmpty()
+                else ChannelSecretStore.protect(config.id, value) ?: return false
+            config.copy(params = config.params + (keyName to wrapped))
+        }
+        val next = protectedChannels.filterNot { it.id == config.id } + protected
+        if (!prefs.edit().putString(KEY_CHANNELS, json.encodeToString(next)).commit()) return false
+        protectedChannels = next
         channels = channels.filterNot { it.id == config.id } + config
-        write(KEY_CHANNELS, channels)
+        bump()
+        return true
     }
+
+    private fun mapContentKey(config: ChannelConfig, transform: (String) -> String): ChannelConfig {
+        val name = ChannelSecretStore.contentKeyName(config.id) ?: return config
+        val value = config.params[name] ?: return config
+        return config.copy(params = config.params + (name to transform(value)))
+    }
+
+    private fun restoreSecret(label: String, stored: String): String =
+        ChannelSecretStore.reveal(label, stored) ?: ChannelSecretStore.UNAVAILABLE
+
+    private fun migrateSecret(label: String, stored: String): String =
+        if (stored.isBlank() || ChannelSecretStore.isProtected(stored)) stored
+        else ChannelSecretStore.protect(label, stored) ?: stored
 
     fun noteRecentPackage(pkg: String) {
         if (pkg in recentPackages) return
@@ -345,7 +394,8 @@ class SettingsRepository(context: Context) {
 
     private companion object {
         const val PREFS = "airbridge"
-        const val KEY_RULES = "rules"
+        const val KEY_FORWARDING = "forwarding"
+        const val LEGACY_FORWARDING_KEY = "rules"
         const val KEY_CALL_FORWARD = "call_forward"
         const val KEY_CALL_DETAIL_OPTIONS = "call_detail_options"
         const val KEY_RECEIVER = "receiver"

@@ -15,6 +15,7 @@ object Http {
     private val TEXT = "text/plain; charset=utf-8".toMediaType()
 
     private val client: OkHttpClient = OkHttpClient.Builder()
+        .followSslRedirects(false)
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)
         .writeTimeout(20, TimeUnit.SECONDS)
@@ -23,6 +24,7 @@ object Http {
     data class Result(val code: Int, val body: String, val error: String? = null) {
         val ok: Boolean get() = error == null && code in 200..299
         fun describe(): String = error ?: "HTTP $code ${body.take(160)}"
+        fun safeEncryptedError(channel: String): String = if (code == 0) "$channel 连接失败" else "$channel 返回 HTTP $code"
     }
 
     suspend fun postJson(url: String, json: String, headers: Map<String, String> = emptyMap()): Result =

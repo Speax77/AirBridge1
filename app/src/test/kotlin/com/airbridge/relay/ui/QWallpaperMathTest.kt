@@ -46,10 +46,10 @@ class QWallpaperMathTest {
     @Test fun tintAndBrightnessMatchSingleOpaqueOverlay() {
         val light = intArrayOf(gray(200))
         tintWallpaperPixels(light, .8f, .5f, dark = false)
-        assertEquals(0xFFCCCED0.toInt(), light[0])
+        assertEquals(0xFFCBCBCC.toInt(), light[0])
 
         val dark = intArrayOf(gray(200))
         tintWallpaperPixels(dark, 1f, .35f, dark = true)
-        assertEquals(0xFF5A5F6B.toInt(), dark[0])
+        assertEquals(0xFF5D5D5F.toInt(), dark[0])
     }
 }

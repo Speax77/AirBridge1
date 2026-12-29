@@ -39,7 +39,7 @@ object MessageQueue {
         mutex.withLock {
             val dao = AppDatabase.get(context).messageDao()
             val settings = AppGraph.settings
-            if (settings.receiverRole || settings.rules.paused || (!settings.listening && testId == null)) return@withLock true
+            if (settings.receiverRole || settings.forwarding.paused || (!settings.listening && testId == null)) return@withLock true
             if (SenderRegistry.enabled(settings).isEmpty()) return@withLock true
             if (!hasNetwork(context)) return@withLock false
             // 新消息立即发送自己，积压由网络恢复、恢复监听和 WorkManager 退避任务补发。
@@ -52,20 +52,31 @@ object MessageQueue {
             while (afterId < throughId) {
                 val batch = dao.pending(afterId, throughId, requestedId, BATCH_SIZE)
                 if (batch.isEmpty()) break
-                for (message in batch) {
+                messageLoop@ for (message in batch) {
                     currentCoroutineContext().ensureActive()
                     if (!hasNetwork(context)) return@withLock false
-                    if (!canSend(message, testId, settings.listening, settings.rules.paused, settings.receiverRole)) return@withLock true
+                    if (!canSend(message, testId, settings.listening, settings.forwarding.paused, settings.receiverRole)) return@withLock true
+                    val event = message.toEvent()
+                    if (!settings.forwarding.accepts(event)) {
+                        dao.updateResult(message.id, MessageEntity.STATUS_FAILED, message.attempts,
+                            "转发范围已变更，未继续发送", null, message.sentChannels)
+                        continue@messageLoop
+                    }
                     val senders = SenderRegistry.enabled(settings)
                     if (senders.isEmpty()) return@withLock true
                     val done = message.sentChannels.split(',').filter { it.isNotBlank() }.toMutableSet()
                     var error: String? = null
                     for (sender in senders.filter { it.id !in done }) {
-                        if (!canSend(message, testId, settings.listening, settings.rules.paused, settings.receiverRole)) return@withLock true
+                        if (!canSend(message, testId, settings.listening, settings.forwarding.paused, settings.receiverRole)) return@withLock true
+                        if (!settings.forwarding.accepts(event)) {
+                            dao.updateResult(message.id, MessageEntity.STATUS_FAILED, message.attempts,
+                                "转发范围已变更，未继续发送", null, done.joinToString(","))
+                            continue@messageLoop
+                        }
                         val config = settings.channel(sender.id)
                         if (!config.enabled || !sender.isConfigured(config)) return@withLock true
                         val result = try {
-                            sender.send(context, message.toEvent(), config)
+                            sender.send(context, event, config)
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: Exception) {

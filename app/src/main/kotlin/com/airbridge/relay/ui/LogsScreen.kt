@@ -61,7 +61,7 @@ fun LogsScreen(revision: Long = 0L, onOpenChannels: () -> Unit = {}) {
     var showClear by remember { mutableStateOf(false) }
     val hasFinished = messages.any { it.status != MessageEntity.STATUS_PENDING }
     val enabledChannels = remember(revision) { SenderRegistry.enabled(AppGraph.settings) }
-    val paused = remember(revision) { AppGraph.settings.rules.paused }
+    val paused = remember(revision) { AppGraph.settings.forwarding.paused }
     val pendingCount = messages.count { it.status == MessageEntity.STATUS_PENDING }
 
     val shown = when (filter) {

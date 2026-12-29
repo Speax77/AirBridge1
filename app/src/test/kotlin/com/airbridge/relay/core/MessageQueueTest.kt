@@ -1,10 +1,8 @@
 package com.airbridge.relay.core
 
-import com.airbridge.relay.data.Rules
+import com.airbridge.relay.data.ForwardingPreferences
 import com.airbridge.relay.data.toEntity
-import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -13,9 +11,9 @@ class MessageQueueTest {
     private val test = RelayEvent(EventType.TEST, "test", "test", "test")
 
     @Test fun pausedStillCollectsEligibleEventsButDoesNotSend() {
-        assertEquals(sms, RuleEngine.evaluate(sms, Rules(paused = true)))
-        assertNull(RuleEngine.evaluate(sms, Rules(paused = true, smsEnabled = false)))
-        assertNull(RuleEngine.evaluate(test, Rules(paused = true)))
+        assertTrue(ForwardingPreferences(paused = true).accepts(sms))
+        assertFalse(ForwardingPreferences(paused = true, smsEnabled = false).accepts(sms))
+        assertFalse(ForwardingPreferences(paused = true).accepts(test))
         assertFalse(MessageQueue.canSend(sms.toEntity(), null, true, true, false))
     }
 

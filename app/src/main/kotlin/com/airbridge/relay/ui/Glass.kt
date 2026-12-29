@@ -1,6 +1,5 @@
 package com.airbridge.relay.ui
 
-import com.airbridge.relay.ParticleBlue
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
@@ -92,7 +91,7 @@ import kotlinx.coroutines.delay
 @Composable fun hairlineColor(): Color = MaterialTheme.colorScheme.outlineVariant
 @Composable fun accentColor(): Color = MaterialTheme.colorScheme.primary
 @Composable fun mutedTextColor(): Color = MaterialTheme.colorScheme.onSurfaceVariant
-@Composable fun actionColor(): Color = if (isAppDark()) ParticleBlue.royal else ParticleBlue.deep
+@Composable fun actionColor(): Color = if (isAppDark()) Color(0xFF176AC5) else SystemBlue
 
 @Composable
 fun GlassBackground(modifier: Modifier = Modifier) {
@@ -208,7 +207,7 @@ fun GlassButton(
     val background by animateColorAsState(
         when {
             !enabled -> fillColor()
-            danger -> Color(0xFFC83246)
+            danger -> Color(0xFFB72438)
             primary -> actionColor()
             else -> fillColor()
         }, tween(220), label = "action"
@@ -314,7 +313,7 @@ fun GlassTextField(
 fun GlassSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
     val haptics = LocalHapticFeedback.current
     val bg by animateColorAsState(
-        if (checked) actionColor() else if (isAppDark()) Color(0xFF343B4A) else Color(0xFFC4CDDD),
+        if (checked) actionColor() else if (isAppDark()) Color(0xFF424247) else Color(0xFFC6C6CE),
         tween(160), label = "track"
     )
     val pos = animateFloatAsState(if (checked) 1f else 0f,

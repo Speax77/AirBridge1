@@ -23,10 +23,14 @@ class WebhookSender : Sender {
         ParamSpec("secret", "签名密钥", "可留空；填写后请求带签名头", required = false, secret = true)
     )
 
+    override fun isEncrypted(config: ChannelConfig): Boolean =
+        config.params["encrypt_key"].orEmpty().isNotBlank()
+
     override fun guide() = listOf(
         GuideStep("准备一个 https 地址，Q 会往它 POST JSON。"),
         GuideStep("填到「URL」；想校验来源就填「签名密钥」。"),
-        GuideStep("点「测试」，看你的服务有没有收到。")
+        GuideStep("点「测试」，看你的服务有没有收到。"),
+        GuideStep("启用内容加密后，自建服务须支持 Q AES-256-GCM v1 信封；普通 Webhook 不能直接阅读正文。")
     )
 
     override fun tip() = "JSON 字段：type、source、title、body、code、simSlot、timestamp。" +
@@ -38,8 +42,11 @@ class WebhookSender : Sender {
 
         val barkKey = barkCompatKey(rawUrl)
         val url: String
-        val body: String
+        var body: String
+        val encryptionKey = config.params["encrypt_key"].orEmpty()
+        if (isEncrypted(config) && !ContentCipher.validKey(encryptionKey)) return SendResult.Err("加密密钥无效或未能从安全存储读取，请重新填写")
         if (barkKey != null) {
+            if (isEncrypted(config)) return SendResult.Err("Bark 地址请使用 Bark 通道加密协议")
             // 填成了 Bark 的兼容推送地址（/KEY/title/body 或 /KEY/push）：
             // Bark 服务端会优先用路径里的 title/body/push 覆盖 JSON，改走标准 /push JSON 接口。
             val urlBuilder = rawUrl.toHttpUrlOrNull()!!.newBuilder()
@@ -93,6 +100,10 @@ class WebhookSender : Sender {
             }.toString()
         }
 
+        if (isEncrypted(config)) {
+            body = runCatching { ContentCipher.seal(encryptionKey, "webhook", body) }
+                .getOrElse { return SendResult.Err("内容加密失败，消息未发送") }
+        }
         val secret = config.params["secret"].orEmpty()
         val headers = if (secret.isBlank()) emptyMap() else {
             val timestamp = System.currentTimeMillis().toString()
@@ -103,7 +114,7 @@ class WebhookSender : Sender {
         }
 
         val result = Http.postJson(url, body, headers)
-        return if (result.ok) SendResult.Ok else SendResult.Err(result.describe())
+        return if (result.ok) SendResult.Ok else SendResult.Err(if (isEncrypted(config)) result.safeEncryptedError("Webhook") else result.describe())
     }
 
     /**

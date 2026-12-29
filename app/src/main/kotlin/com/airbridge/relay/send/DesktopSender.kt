@@ -5,6 +5,7 @@ import android.util.Base64
 import com.airbridge.relay.core.EventType
 import com.airbridge.relay.core.RelayEvent
 import com.airbridge.relay.data.ChannelConfig
+import com.airbridge.relay.data.ChannelSecretStore
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
@@ -33,17 +34,21 @@ class DesktopSender : Sender {
 
     override fun tip() = "配对成功后会自动启用；电脑端和主力机可以同时接收消息。"
 
+    override fun isEncrypted(config: ChannelConfig): Boolean = config.params["key"].orEmpty().isNotBlank()
+
     override fun isConfigured(config: ChannelConfig): Boolean {
         val server = config.params["server"].orEmpty()
         val topic = config.params["topic"].orEmpty()
         val key = config.params["key"].orEmpty()
         if (!server.startsWith("https://") || topic.isBlank() || key.isBlank()) return false
+        if (key == ChannelSecretStore.UNAVAILABLE) return true
         val keyBytes = runCatching { Base64.decode(key, Base64.DEFAULT) }.getOrNull() ?: return false
         return keyBytes.size == 32
     }
 
     override suspend fun send(context: Context, event: RelayEvent, config: ChannelConfig): SendResult {
         if (!isConfigured(config)) return SendResult.Err("请先扫码配对电脑")
+        if (config.params["key"] == ChannelSecretStore.UNAVAILABLE) return SendResult.Err("安全存储密钥不可用，请重新扫码配对")
         val server = config.params["server"].orEmpty().trimEnd('/')
         val topic = config.params["topic"].orEmpty()
         val keyBytes = Base64.decode(config.params["key"].orEmpty(), Base64.DEFAULT)
@@ -63,7 +68,7 @@ class DesktopSender : Sender {
                 put("iv", Base64.encodeToString(iv, Base64.NO_WRAP))
                 put("data", Base64.encodeToString(encrypted, Base64.NO_WRAP))
             }.toString()
-        }.getOrElse { return SendResult.Err(it.message ?: "加密失败") }
+        }.getOrElse { return SendResult.Err("加密失败，消息未发送") }
 
         // ntfy 只看到随机主题和密文；标题、优先级和标签都不携带真实内容。
         val payload = buildJsonObject {
@@ -76,7 +81,7 @@ class DesktopSender : Sender {
 
         val headers = if (token.isNotBlank()) mapOf("Authorization" to "Bearer $token") else emptyMap()
         val result = Http.postJson(server, payload.toString(), headers)
-        return if (result.ok) SendResult.Ok else SendResult.Err(result.describe())
+        return if (result.ok) SendResult.Ok else SendResult.Err(result.safeEncryptedError("电脑端"))
     }
 
     private fun buildPlain(event: RelayEvent, title: String, body: String): String = buildJsonObject {

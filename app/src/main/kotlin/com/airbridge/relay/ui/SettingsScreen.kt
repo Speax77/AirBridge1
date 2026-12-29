@@ -165,7 +165,7 @@ private fun ResetSheet(onConfirm: () -> Unit, onDismiss: () -> Unit) {
                     .padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                ResetPoint("会清除所有设置、通道、规则、呼叫转移、发送/接收记录和后台引导确认，并停止服务、断开 ntfy。")
+                ResetPoint("会清除所有设置、通道、呼叫转移、发送/接收记录和后台引导确认，并停止服务、断开 ntfy。")
                 ResetPoint("会撤销已授予的运行时权限并清除通知；应用退出后重新打开，可直接重走首次引导。")
                 ResetPoint("通知使用权、电池优化等系统特殊权限如果仍然保留，请到系统设置 → 应用 → Q 中手动关闭。")
             }

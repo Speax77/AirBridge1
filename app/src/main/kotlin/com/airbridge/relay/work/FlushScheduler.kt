@@ -25,7 +25,7 @@ object FlushScheduler {
     /** 每条消息入队后都挂一个一次性任务，进程内立即发送失败时由它补发。 */
     fun backup(context: Context) {
         val settings = AppGraph.settings
-        if (!settings.listening || settings.receiverRole || settings.rules.paused) return
+        if (!settings.listening || settings.receiverRole || settings.forwarding.paused) return
         val request = OneTimeWorkRequestBuilder<SendWorker>()
             .setConstraints(networkConstraint)
             .setInitialDelay(30, TimeUnit.SECONDS)

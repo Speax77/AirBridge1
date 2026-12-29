@@ -48,33 +48,33 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toBitmap
-import com.airbridge.relay.data.Rules
+import com.airbridge.relay.data.ForwardingPreferences
 import java.text.Collator
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** 规则页里可选的一个 App：包名、显示名和图标。 */
+/** 可选的通知来源：包名、显示名和图标。 */
 data class AppOption(
     val pkg: String,
     val label: String,
     val icon: ImageBitmap?
 )
 
-internal data class RuleApps(val apps: List<AppOption> = emptyList(), val allLoaded: Boolean = false)
+internal data class NotificationApps(val apps: List<AppOption> = emptyList(), val allLoaded: Boolean = false)
 
-/** 规则页只按包名读取已选项。进入完整选择器才查询桌面应用，反复勾选复用已加载的图标。 */
+/** 只按包名读取已选项。进入完整选择器才查询桌面应用，反复勾选复用已加载的图标。 */
 @Composable
-internal fun rememberRuleApps(selected: Set<String>, recent: List<String>, loadAll: Boolean): RuleApps {
+internal fun rememberNotificationApps(selected: Set<String>, recent: List<String>, loadAll: Boolean): NotificationApps {
     val context = LocalContext.current
-    var catalog by remember { mutableStateOf(RuleApps()) }
+    var catalog by remember { mutableStateOf(NotificationApps()) }
     LaunchedEffect(selected, recent, loadAll) {
         val packages = if (loadAll) selected + recent else selected
         val scan = loadAll && !catalog.allLoaded
         val known = catalog.apps.mapTo(HashSet()) { it.pkg }
-        val missing = packages - known - Rules.DEFAULT_PACKAGES - context.packageName
+        val missing = packages - known - ForwardingPreferences.EXCLUDED_PACKAGES - context.packageName
         if (scan || missing.isNotEmpty()) {
-            catalog = RuleApps(
+            catalog = NotificationApps(
                 loadAppOptions(context, missing, scan, catalog.apps),
                 catalog.allLoaded || scan
             )
@@ -100,7 +100,7 @@ private suspend fun loadAppOptions(
         } else emptyList()
         activities.forEach { info ->
             val pkg = info.activityInfo?.packageName ?: return@forEach
-            if (pkg == self || pkg in Rules.DEFAULT_PACKAGES || pkg in result) return@forEach
+            if (pkg == self || pkg in ForwardingPreferences.EXCLUDED_PACKAGES || pkg in result) return@forEach
             val label = runCatching { info.activityInfo.loadLabel(pm).toString() }
                 .getOrNull()?.trim().orEmpty()
             val icon = runCatching {
@@ -112,7 +112,7 @@ private suspend fun loadAppOptions(
         }
 
         extraPackages.forEach { pkg ->
-            if (pkg == self || pkg in Rules.DEFAULT_PACKAGES || pkg in result) return@forEach
+            if (pkg == self || pkg in ForwardingPreferences.EXCLUDED_PACKAGES || pkg in result) return@forEach
             val appInfo = runCatching { pm.getApplicationInfo(pkg, 0) }.getOrNull()
             val label = appInfo?.let { runCatching { it.loadLabel(pm).toString() }.getOrNull() }
                 ?.trim().orEmpty()
@@ -129,12 +129,6 @@ private suspend fun loadAppOptions(
         val collator = Collator.getInstance(Locale.CHINA)
         result.values.sortedWith(compareBy<AppOption, String>(collator) { it.label }.thenBy { it.pkg })
     }
-
-@Composable
-fun NotificationModeControl(mode: String, onSelect: (String) -> Unit) {
-    val modes = listOf(Rules.MODE_WHITELIST, Rules.MODE_BLACKLIST)
-    Segment(listOf("只转发选中的", "只屏蔽选中的"), modes.indexOf(mode)) { onSelect(modes[it]) }
-}
 
 /** 四列 App 图标网格，选中时显示对勾。 */
 @Composable

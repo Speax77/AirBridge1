@@ -16,7 +16,7 @@ class CallForwardWorker(appContext: Context, params: WorkerParameters) : Corouti
 
     override suspend fun doWork(): Result {
         val settings = AppGraph.settings
-        if (!settings.listening || settings.receiverRole || settings.rules.paused) return Result.success()
+        if (!settings.listening || settings.receiverRole || settings.forwarding.paused) return Result.success()
         RelayService.ensureRunning(applicationContext)
         val config = settings.callForward
         if (!CallForwardingManager.supportsUssd || !config.scheduleEnabled || config.targetNumber.isBlank()) return Result.success()
