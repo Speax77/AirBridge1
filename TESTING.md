@@ -131,3 +131,11 @@ Android Debug 输出在 app/build/outputs/apk/debug/。GitHub Actions 仅生成�
 
 
 [设备 CI #4](https://github.com/Speax77/AirBridge1/actions/runs/52442672613)（候选版本 d01dd5a）：原越界异常已不再发生；角色切换到三项页面后首次触摸日志项未选中，断言失败（QDeviceSmokeTest.kt:110）。其余 4 项设备测试通过，普通构建 CI #11 及 40 项单测全部通过。该候选 APK 未交付。将角色边界的 Compose key 从单独分页容器提升到整个 SignalStage，使导航栏、手势、焦点和分页同生命周期重建；壁纸主机在外层保持。这次继续使用 0.3.1-dev / code 4 版本号，等待完整回归。
+
+
+### 0.3.1-dev 最终验收（2026-12-29）
+
+- 最终源码 `307c21e30bd105cda1fd0e58cfb7146843e3e990`；[普通 CI #12](https://github.com/Speax77/AirBridge1/actions/runs/52443827741) 完整成功，40 项 JVM 单测（0 失败、0 忽略），ZIP SHA-256 `f870dedceb09e0afe5ad50569c5b1d8028c9515e6eac7ac3eedefe24145a266c` 已核验。
+- [设备 CI #5](https://github.com/Speax77/AirBridge1/actions/runs/52443827724) Android 15 模拟器实测 5 项全通过、0 失败、0 跳过，报告 ZIP SHA-256 `453a193b9d3d7370e561c76810a0f2471b1130975d64de1433210e4c7557acee` 已核验。快速触摸 10.440s、角色双向切换及接收端触摸 5.386s、滑动及暗色 4.709s、前台服务 Activity 停止/恢复三次 8.239s、AndroidKeyStore 0.768s；均为整个测试用例的运行时间，不代表导航延迟或功耗。前两个候选发现的越界和首次点击问题均在此回归用例中通过。
+- 最终固定签名交付 APK：`Q_0.3.1-dev.apk`，21,945,959 字节（20.93 MiB），SHA-256 `56ef3dca8ea5647b901111c8e70ea310ee3e4b2bc1e8de540f1c1d9522459679`。包名 com.speax77.q，versionCode 4，versionName 0.3.1-dev，targetSdk 35，应用名 Q；与 0.3.0-dev 相同的固定证书 `cca9360178e47834a91293c9920d1a3644454b373497d40d2e3d4d73155d01f1`，v1/v2/v3、zipalign、包内许可均核验。0.3.0-dev 可正常覆盖升级（仍需设备安装确认）；0.1/0.2 临时签名不同。
+- 尚未运行实体 ColorOS 72 小时、100 次切换及实际帧时间、PSS、CPU、耗电或第三方服务互操作。普通 Android 模拟器中服务短时保持运行并不证明 ColorOS 后台杀进程策略。
