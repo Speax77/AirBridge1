@@ -34,6 +34,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -112,6 +113,8 @@ fun MainScreen(
 
     QWallpaperHost {
     GlassScaffold { inset ->
+        // 角色变化时分页与导航手势节点一起重建；窗体壁纸仍由外层共享。
+        key(pager) {
         SignalStage(
             pager = pager.takeIf { onboardingDone && subpage.isEmpty() },
             modifier = Modifier.padding(inset).consumeWindowInsets(inset),
@@ -174,6 +177,7 @@ fun MainScreen(
                     }
                 }
             }
+        }
         }
     }
     }

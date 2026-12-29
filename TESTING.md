@@ -128,3 +128,6 @@ Android Debug 输出在 app/build/outputs/apk/debug/。GitHub Actions 仅生成�
 [设备 CI #3](https://github.com/Speax77/AirBridge1/actions/runs/52441292153) 成功启动 Android 15/API 35 模拟器，实际执行 5 项设备测试：4 通过，1 失败，0 跳过。已校验报告 ZIP SHA-256 `0a8c4874bf47fe570e5b1dedbcedfd57e0f87e7b1e342063886335656c7ef642`。快速点击（13.350s）、往返拖动及深色切换（4.754s）、前后台 3 次服务状态（6.252s）、AndroidKeyStore（0.455s）通过。用例用时不是界面延迟或性能指标。
 
 发送端四项切换至接收端三项时，Pager 的旧 LazyLayout key provider 可能继续用索引 3 访问三项列表，抛出 IndexOutOfBoundsException。修复：用 Pager 实例标识 TabPages 子树，角色改变时重建分页容器及其焦点和滚动状态；同一角色内部仍复用原 Pager，不改变点击、滑动或动画。增强测试：从发送端最后一页切到接收端，再从接收端最后一页切回发送端。0.3.1-dev / code 4 待完整回归及固定签名打包。
+
+
+[设备 CI #4](https://github.com/Speax77/AirBridge1/actions/runs/52442672613)（候选版本 d01dd5a）：原越界异常已不再发生；角色切换到三项页面后首次触摸日志项未选中，断言失败（QDeviceSmokeTest.kt:110）。其余 4 项设备测试通过，普通构建 CI #11 及 40 项单测全部通过。该候选 APK 未交付。将角色边界的 Compose key 从单独分页容器提升到整个 SignalStage，使导航栏、手势、焦点和分页同生命周期重建；壁纸主机在外层保持。这次继续使用 0.3.1-dev / code 4 版本号，等待完整回归。
