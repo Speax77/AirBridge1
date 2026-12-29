@@ -109,3 +109,12 @@ Android Debug 输出在 app/build/outputs/apk/debug/。GitHub Actions 仅生成�
 - 0.1/0.2 临时签名不同，禁止直接覆盖；未设计旧版数据导入导出，先安排旧配置和历史数据保护再更换安装。后续开发包必须复用已备份的固定证书。
 - 各通道的加密类型、接收端兼容性和 Webhook/ntfy v1 信封详见 [通道加密说明](docs/q-channel-encryption.md)。未执行第三方在线互操作或 AndroidKeyStore 真机测试。
 - 40 项测试通过不等于视觉或性能验收通过。尚未连接 ColorOS 真机；待检验点击、滑动及果冻回弹、背景透色、深浅色、前后台切换、72 小时后台稳定性以及 CPU/PSS/帧时间/耗电。
+
+
+## Android 15 模拟器回归验收（新增，待执行）
+
+- CI 另设 `q-device-smoke.yml`，在干净的 Android API 35 模拟器运行实际触摸检测；不替代 ColorOS 真机。
+- 四项发送端连续触摸 16 次、途中中断并重新点选、重复点击当前项、两端往返拖动、切换深色后保留选中状态；三项接收端无规则页。
+- 模拟三次 Activity 停止与恢复，验证前台监听服务未随 Activity 停止、显式关闭后停止；不授予短信或通知读取权限，不配置或联系真实推送通道。
+- AndroidKeyStore 实际生成包装密钥，检查不同密文、解密还原、跨通道及篡改拒绝。仅使用生成的测试密钥。
+- 运行命令：`bash gradlew :app:connectedDebugAndroidTest`（仅干净测试设备）。报告与设备日志由 CI 保存。普通 Android 模拟器不能证明 ColorOS 系统回收策略、72 小时监听、真实功耗或 GPU 表现。
