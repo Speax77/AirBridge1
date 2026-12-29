@@ -59,7 +59,6 @@ import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.airbridge.relay.data.MessageEntity
 import com.airbridge.relay.core.AppGraph
 import com.airbridge.relay.core.MessageQueue
 import com.airbridge.relay.data.AppDatabase
@@ -98,7 +97,6 @@ enum class InfoTopic(val title: String, val body: String) {
 @Composable
 fun HomeScreen(
     revision: Long,
-    active: Boolean = true,
     onNavigate: (Tab) -> Unit,
     onOpenCallForward: () -> Unit
 ) {
@@ -125,7 +123,6 @@ fun HomeScreen(
         .collectAsStateWithLifecycle(initialValue = 0)
 
     val dao = remember { AppDatabase.get(context).messageDao() }
-    val recent by remember(dao) { dao.recent(1) }.collectAsStateWithLifecycle(initialValue = null)
     val todayStart = remember(resumeTick) {
         java.util.Calendar.getInstance().apply {
             set(java.util.Calendar.HOUR_OF_DAY, 0)
@@ -135,13 +132,6 @@ fun HomeScreen(
         }.timeInMillis
     }
     val sentToday by remember(dao, todayStart) { dao.sentSince(todayStart) }.collectAsStateWithLifecycle(initialValue = 0)
-    val particleStatus = when {
-        !listening -> ParticleStatus.OFF
-        forwarding.paused -> ParticleStatus.PAUSED
-        !serviceRunning || !state.channelReady || recent?.firstOrNull()?.status == MessageEntity.STATUS_FAILED -> ParticleStatus.ERROR
-        else -> ParticleStatus.NORMAL
-    }
-
     // 权限弹窗的按钮在屏幕底部，弹窗切换的空隙里连点会落到下面的按钮上，
     // 所以请求进行中和刚结束的一小段时间不响应。
     var permissionInFlight by remember { mutableStateOf(false) }
@@ -209,13 +199,7 @@ fun HomeScreen(
     ) {
         item {
             Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                ParticleSphere(
-                    status = particleStatus,
-                    modifier = Modifier.size(224.dp),
-                    messageId = recent?.let { it.firstOrNull()?.id ?: 0L } ?: -1L,
-                    active = active
-                )
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(18.dp))
                 AnimatedContent(targetState = heading, transitionSpec = {
                     (fadeIn(tween(170, 70)) + slideInVertically(tween(250)) { it / 4 }) togetherWith
                         (fadeOut(tween(95)) + slideOutVertically(tween(140)) { -it / 5 })

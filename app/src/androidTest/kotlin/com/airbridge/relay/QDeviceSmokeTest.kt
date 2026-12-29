@@ -5,11 +5,14 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.lifecycle.Lifecycle
@@ -57,6 +60,7 @@ class QDeviceSmokeTest {
                 RelayService.stop(compose.activity)
                 settings.setReceiverRole(false)
                 settings.updateThemeMode(ThemeMode.LIGHT)
+                settings.setOnboardingDone(true)
             }
         }
     }
@@ -117,6 +121,36 @@ class QDeviceSmokeTest {
         compose.waitForIdle()
         compose.onAllNodes(tabRole, useUnmergedTree = true).assertCountEquals(4)
         tab("状态").assertIsSelected()
+    }
+
+    @Test fun guideSkipAndNextAdvanceWithoutRepeatedTaps() {
+        compose.runOnIdle {
+            AppGraph.settings.setReceiverRole(true)
+            AppGraph.settings.setOnboardingDone(false)
+        }
+        compose.onNodeWithText("发送端").performTouchInput { click(center) }
+        compose.waitForIdle()
+        compose.onNodeWithText("iPhone").performTouchInput { click(center) }
+        compose.onNodeWithText("开始设置").performTouchInput { click(center) }
+        compose.waitUntil(timeoutMillis = 10_000) {
+            compose.onAllNodesWithText("基础权限").fetchSemanticsNodes().isNotEmpty()
+        }
+        for ((current, next) in listOf(
+            "基础权限" to "通知使用权",
+            "通知使用权" to "后台放行",
+            "后台放行" to "推送通道",
+            "推送通道" to "呼叫转移",
+            "呼叫转移" to "完成"
+        )) {
+            compose.onNodeWithText(current).assertIsDisplayed()
+            val skip = compose.onAllNodesWithText("跳过，稍后再说").fetchSemanticsNodes().isNotEmpty()
+            compose.onNodeWithText(if (skip) "跳过，稍后再说" else "下一步")
+                .performTouchInput { click(center) }
+            compose.onNodeWithText(next).assertIsDisplayed()
+        }
+        compose.onNodeWithText("进入应用").performTouchInput { click(center) }
+        tab("状态").assertIsSelected()
+        assertTrue(AppGraph.settings.onboardingDone)
     }
 
     @Test fun foregroundServiceSurvivesActivityStopAndResume() {

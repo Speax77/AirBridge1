@@ -33,6 +33,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -50,6 +51,8 @@ import com.airbridge.relay.i18n.AppLanguage
 import com.airbridge.relay.util.DeviceOem
 import com.airbridge.relay.util.Perms
 import com.airbridge.relay.util.Vendor
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** 一个品牌步骤点开后要跳转的系统页面。 */
 enum class BrandAction {
@@ -314,7 +317,9 @@ fun DevicePermissionGuide(onPermissionChanged: () -> Unit = {}) {
     val guide = remember { currentVendorGuide() }
     val resumeTick = rememberResumeTick()
     var permissionTick by remember { mutableIntStateOf(0) }
-    val snapshot = remember(resumeTick, permissionTick) { Perms.snapshot(context) }
+    val checked by produceState<Perms.Snapshot?>(null, resumeTick, permissionTick) {
+        value = withContext(Dispatchers.IO) { Perms.snapshot(context.applicationContext) }
+    }
     val revision = AppGraph.settings.revision.collectAsStateWithLifecycle().value
     val confirmed = remember(revision) { AppGraph.settings.backgroundConfirmed }
     val permissionLauncher = rememberLauncherForActivityResult(
@@ -324,6 +329,10 @@ fun DevicePermissionGuide(onPermissionChanged: () -> Unit = {}) {
         onPermissionChanged()
     }
 
+    val snapshot = checked ?: run {
+        Text("正在检查后台权限", style = MaterialTheme.typography.bodySmall, color = mutedTextColor())
+        return
+    }
     val localized = AppLanguage.translate(guide.steps)
     val brandDetails = remember(localized) {
         localized.split('\n').filter { it.isNotBlank() }.map { line ->

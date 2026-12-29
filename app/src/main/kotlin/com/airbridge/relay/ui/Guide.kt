@@ -6,7 +6,6 @@ import android.content.ClipboardManager
 import android.content.Context
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -15,9 +14,6 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -58,6 +54,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -94,7 +92,9 @@ import com.airbridge.relay.telephony.CallForwardingManager
 import com.airbridge.relay.util.DeviceOem
 import com.airbridge.relay.util.Perms
 import com.airbridge.relay.util.Recents
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 
 /* ---------- 状态模型 ---------- */
@@ -157,12 +157,6 @@ private fun setupStateFrom(snapshot: Perms.Snapshot): SetupState = SetupState(
     callForwardReady = AppGraph.settings.callForward.targetNumber.isNotBlank()
 )
 
-@Composable
-fun rememberSetupState(revision: Long, extraTick: Int = 0): SetupState {
-    val context = LocalContext.current
-    return remember(revision, extraTick) { setupStateFrom(Perms.snapshot(context)) }
-}
-
 /** 状态页已经取过权限快照时直接复用，避免同一次显示里重复查询系统权限。 */
 @Composable
 fun rememberSetupState(snapshot: Perms.Snapshot, revision: Long): SetupState =
@@ -175,7 +169,10 @@ internal class GuideNavigation(
     val role: MutableState<DeviceRole?>,
     val intro: MutableState<Boolean>
 ) {
+    var saving by mutableStateOf(false)
+
     fun back() {
+        if (saving) return
         if (intro.value) intro.value = false
         else step.value = SetupStep.entries[(step.value.ordinal - 1).coerceAtLeast(0)]
     }
@@ -195,7 +192,12 @@ internal fun GuideScreen(nav: GuideNavigation, onFinish: () -> Unit) {
     val revision = AppGraph.settings.revision.collectAsStateWithLifecycle().value
     val resumeTick = rememberResumeTick()
     var permissionTick by remember { mutableIntStateOf(0) }
-    val state = rememberSetupState(revision, resumeTick + permissionTick)
+    val snapshot by produceState<Perms.Snapshot?>(null, revision, resumeTick, permissionTick) {
+        value = withContext(Dispatchers.IO) { Perms.snapshot(context.applicationContext) }
+    }
+    val state = remember(snapshot, revision) { snapshot?.let(::setupStateFrom) }
+    val scope = rememberCoroutineScope()
+    var saveError by remember { mutableStateOf(false) }
 
     val steps = SetupStep.entries
     var step by nav.step
@@ -236,50 +238,54 @@ internal fun GuideScreen(nav: GuideNavigation, onFinish: () -> Unit) {
         launcher.launch(ALL_PERMISSIONS)
     }
 
-    fun finishAsReceiver() {
-        // 接收端：保存角色，跳过发送端步骤，直接进入消息页
-        AppGraph.settings.setReceiverRole(true)
-        AppGraph.settings.updateReceiver { it.copy(enabled = true) }
-        AppGraph.settings.setListening(true)
-        runCatching { RelayService.start(context) }
-        onFinish()
+    fun saveRole(asReceiver: Boolean, platform: ReceiverPlatform? = null) {
+        nav.saving = true
+        saveError = false
+        scope.launch {
+            try {
+                val settings = AppGraph.settings
+                val saved = withContext(Dispatchers.IO) {
+                    settings.receiver.enabled == asReceiver ||
+                        settings.updateReceiver { it.copy(enabled = asReceiver) }
+                }
+                if (!saved) {
+                    saveError = true
+                    return@launch
+                }
+                settings.setReceiverRole(asReceiver)
+                if (platform != null) {
+                    settings.setReceiverPlatform(if (platform == ReceiverPlatform.ANDROID) "android" else "iphone")
+                }
+                settings.setListening(true)
+                withContext(Dispatchers.IO) {
+                    runCatching { RelayService.start(context.applicationContext) }
+                }
+                if (asReceiver) onFinish() else step = SetupStep.PERMISSIONS
+            } finally {
+                nav.saving = false
+            }
+        }
     }
 
     fun advance() {
-        if (permissionInFlight || android.os.SystemClock.elapsedRealtime() < guardUntil) return
+        if (nav.saving || permissionInFlight || android.os.SystemClock.elapsedRealtime() < guardUntil) return
         if (receiverIntro) {
-            guardUntil = android.os.SystemClock.elapsedRealtime() + ADVANCE_COOLDOWN_MILLIS
-            finishAsReceiver()
+            saveRole(true)
             return
         }
         if (step == SetupStep.WELCOME) {
             when (role) {
                 null -> return
-                DeviceRole.RECEIVER -> {
-                    guardUntil = android.os.SystemClock.elapsedRealtime() + ADVANCE_COOLDOWN_MILLIS
-                    receiverIntro = true
-                    return
-                }
-                DeviceRole.SENDER -> {
-                    val platform = receiverPlatform ?: return
-                    // 从接收端重走引导切回发送端
-                    AppGraph.settings.setReceiverRole(false)
-                    AppGraph.settings.updateReceiver { it.copy(enabled = false) }
-                    AppGraph.settings.setReceiverPlatform(
-                        if (platform == ReceiverPlatform.ANDROID) "android" else "iphone"
-                    )
-                    AppGraph.settings.setListening(true)
-                    runCatching { RelayService.start(context) }
-                }
+                DeviceRole.RECEIVER -> receiverIntro = true
+                DeviceRole.SENDER -> saveRole(false, receiverPlatform ?: return)
             }
+            return
         }
-        guardUntil = android.os.SystemClock.elapsedRealtime() + ADVANCE_COOLDOWN_MILLIS
-        // 用调用时的当前步骤算下一步，不依赖组合时算出来的序号
         val nextIndex = steps.indexOf(step) + 1
         if (nextIndex < steps.size) step = steps[nextIndex] else onFinish()
     }
 
-    androidx.activity.compose.BackHandler(enabled = index > 0 || receiverIntro, onBack = nav::back)
+    androidx.activity.compose.BackHandler(enabled = index > 0 || receiverIntro || nav.saving, onBack = nav::back)
     Column(Modifier.fillMaxSize().padding(horizontal = 24.dp)) {
         if (receiverIntro) {
             Column(
@@ -294,19 +300,12 @@ internal fun GuideScreen(nav: GuideNavigation, onFinish: () -> Unit) {
                 Spacer(Modifier.height(8.dp))
             }
         } else {
-            AnimatedContent(
-                targetState = step,
-                transitionSpec = {
-                    val direction = if (targetState.ordinal >= initialState.ordinal) 1 else -1
-                    (fadeIn(tween(210, 60)) + slideInHorizontally(tween(310)) { direction * it / 6 }) togetherWith
-                        (fadeOut(tween(110)) + slideOutHorizontally(tween(190)) { -direction * it / 10 })
-                },
-                modifier = Modifier.weight(1f),
-                label = "step"
-            ) { current ->
+            key(step) {
+                val current = step
                 Column(
                     Modifier
-                        .fillMaxSize()
+                        .weight(1f)
+                        .fillMaxWidth()
                         .signalGuideScroll(),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
@@ -314,9 +313,9 @@ internal fun GuideScreen(nav: GuideNavigation, onFinish: () -> Unit) {
                     when (current) {
                         SetupStep.WELCOME -> WelcomeStep(
                             role = role,
-                            onSelect = { role = it },
+                            onSelect = { if (!nav.saving) role = it },
                             receiverPlatform = receiverPlatform,
-                            onSelectPlatform = { receiverPlatform = it }
+                            onSelectPlatform = { if (!nav.saving) receiverPlatform = it }
                         )
                         SetupStep.PERMISSIONS -> PermissionsStep(state, permissionInFlight, ::requestPermissions)
                         SetupStep.NOTIFICATION_ACCESS -> NotificationAccessStep(state)
@@ -340,16 +339,17 @@ internal fun GuideScreen(nav: GuideNavigation, onFinish: () -> Unit) {
             }
         }
 
+        if (saveError) Text("设置保存失败，请重试", color = MaterialTheme.colorScheme.error)
         if (LocalKeyboardVisible.current) {
             Spacer(Modifier.height(8.dp))
         } else if (receiverIntro) {
             Column(Modifier.fillMaxWidth().padding(vertical = 14.dp)) {
                 GlassButton(
-                    text = "知道了，进入接收端",
+                    text = if (nav.saving) "正在保存…" else "知道了，进入接收端",
                     onClick = ::advance,
                     modifier = Modifier.fillMaxWidth(),
-                    scaleOnPress = false,
-                    triggerOnPress = true,
+                    enabled = !nav.saving,
+                    instant = true,
                     icon = Icons.Rounded.Check
                 )
             }
@@ -358,9 +358,9 @@ internal fun GuideScreen(nav: GuideNavigation, onFinish: () -> Unit) {
                 step = step,
                 role = role,
                 receiverPlatform = receiverPlatform,
-                done = state.done(step) && !(step == SetupStep.CHANNEL && channelTestOk == false),
-                // 冷却交给 advance() 内部拦截，按钮样式不要跟着变灰，否则每一步刚进来都像不可点
-                enabled = !permissionInFlight,
+                done = (state?.done(step) == true) && !(step == SetupStep.CHANNEL && channelTestOk == false),
+                enabled = !permissionInFlight && !nav.saving,
+                saving = nav.saving,
                 onNext = ::advance
             )
         }
@@ -420,7 +420,7 @@ internal fun GuideHeader(nav: GuideNavigation) {
 @Composable
 private fun GuideTitle(title: String, index: Int, total: Int) {
     Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
-        val progress by animateFloatAsState((index + 1f) / total, tween(340), label = "step")
+        val progress = (index + 1f) / total
         Box(Modifier.fillMaxWidth().height(3.dp).background(fillColor(), CircleShape)) {
             Box(Modifier.fillMaxWidth(progress).height(3.dp).background(accentColor(), CircleShape))
         }
@@ -436,6 +436,7 @@ private fun GuideFooter(
     receiverPlatform: ReceiverPlatform?,
     done: Boolean,
     enabled: Boolean,
+    saving: Boolean,
     onNext: () -> Unit
 ) {
     val ready = role != null && (role != DeviceRole.SENDER || receiverPlatform != null)
@@ -443,6 +444,7 @@ private fun GuideFooter(
         when {
             step == SetupStep.WELCOME -> GlassButton(
                 text = when {
+                    saving -> "正在保存…"
                     role == null -> "下一步"
                     role == DeviceRole.RECEIVER -> "以接收端进入"
                     receiverPlatform == null -> "请先选择接收端"
@@ -451,8 +453,7 @@ private fun GuideFooter(
                 onClick = onNext,
                 modifier = Modifier.fillMaxWidth(),
                 enabled = enabled && ready,
-                scaleOnPress = false,
-                triggerOnPress = true,
+                instant = true,
                 icon = Icons.AutoMirrored.Rounded.ArrowForward
             )
 
@@ -461,8 +462,7 @@ private fun GuideFooter(
                 onClick = onNext,
                 modifier = Modifier.fillMaxWidth(),
                 enabled = enabled,
-                scaleOnPress = false,
-                triggerOnPress = true,
+                instant = true,
                 icon = Icons.Rounded.Check
             )
 
@@ -473,8 +473,7 @@ private fun GuideFooter(
                     onClick = onNext,
                     modifier = Modifier.fillMaxWidth(),
                     enabled = enabled,
-                    scaleOnPress = false,
-                    triggerOnPress = true,
+                    instant = true,
                     icon = Icons.AutoMirrored.Rounded.ArrowForward
                 )
                 if (!done) {
@@ -494,8 +493,7 @@ private fun GuideFooter(
                 onClick = onNext,
                 modifier = Modifier.fillMaxWidth(),
                 enabled = enabled,
-                scaleOnPress = false,
-                triggerOnPress = true,
+                instant = true,
                 icon = Icons.AutoMirrored.Rounded.ArrowForward
             )
 
@@ -505,8 +503,7 @@ private fun GuideFooter(
                     onClick = onNext,
                     modifier = Modifier.fillMaxWidth(),
                     enabled = enabled,
-                    scaleOnPress = false,
-                    triggerOnPress = true,
+                    instant = true,
                     primary = false
                 )
             }
@@ -581,18 +578,18 @@ private fun RoleChoice(icon: ImageVector, title: String, summary: String, chosen
 
 @Composable
 private fun PermissionsStep(
-    state: SetupState,
+    state: SetupState?,
     busy: Boolean,
     onRequest: () -> Unit
 ) {
     GlassCard {
         Text("按需授权，之后可在状态页调整。", style = MaterialTheme.typography.bodyMedium, color = mutedTextColor())
         Spacer(Modifier.height(14.dp))
-        PermRow("短信", "接收短信", state.sms)
-        PermRow("电话状态", "知道有电话打进来", state.phone)
-        PermRow("通话记录", "识别来电号码与时间", state.callLog)
-        if (CallForwardingManager.supportsUssd) PermRow("拨打电话", "设置呼叫转移", state.callPhone)
-        PermRow("通知", "显示常驻通知", state.postNotifications)
+        PermRow("短信", "接收短信", state?.sms)
+        PermRow("电话状态", "知道有电话打进来", state?.phone)
+        PermRow("通话记录", "识别来电号码与时间", state?.callLog)
+        if (CallForwardingManager.supportsUssd) PermRow("拨打电话", "设置呼叫转移", state?.callPhone)
+        PermRow("通知", "显示常驻通知", state?.postNotifications)
         Spacer(Modifier.height(14.dp))
         GlassButton(
             text = if (busy) "正在等待系统授权…" else "一键授予",
@@ -605,14 +602,14 @@ private fun PermissionsStep(
 }
 
 @Composable
-private fun PermRow(title: String, description: String, granted: Boolean) {
+private fun PermRow(title: String, description: String, granted: Boolean?) {
     Row(
         Modifier
             .fillMaxWidth()
             .padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        StatusDot(if (granted) SystemGreen else MaterialTheme.colorScheme.outline, size = 6.dp)
+        StatusDot(if (granted == true) SystemGreen else MaterialTheme.colorScheme.outline, size = 6.dp)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.bodyLarge)
@@ -623,15 +620,15 @@ private fun PermRow(title: String, description: String, granted: Boolean) {
             )
         }
         Text(
-            if (granted) "已授予" else "未授予",
+            when (granted) { true -> "已授予"; false -> "未授予"; null -> "检查中" },
             style = MaterialTheme.typography.labelMedium,
-            color = if (granted) SystemGreen else mutedTextColor()
+            color = if (granted == true) SystemGreen else mutedTextColor()
         )
     }
 }
 
 @Composable
-private fun NotificationAccessStep(state: SetupState) {
+private fun NotificationAccessStep(state: SetupState?) {
     val context = LocalContext.current
     GlassCard {
         Spacer(Modifier.height(6.dp))
@@ -649,7 +646,7 @@ private fun NotificationAccessStep(state: SetupState) {
             icon = Icons.Rounded.OpenInNew
         )
         Spacer(Modifier.height(12.dp))
-        StatusLine(state.notificationListener, "已经开启", "还没开启，从设置里回来后会刷新")
+        StatusLine(state?.notificationListener, "已经开启", "还没开启，从设置里回来后会刷新")
     }
 }
 
@@ -1169,14 +1166,14 @@ private fun CallForwardStep(receiverPlatform: ReceiverPlatform?) {
 }
 
 @Composable
-private fun DoneStep(state: SetupState) {
+private fun DoneStep(state: SetupState?) {
     val context = LocalContext.current
     GlassCard {
         Spacer(Modifier.height(16.dp))
-        SummaryRow("短信转发", state.sms)
-        SummaryRow("通知转发", state.notificationListener)
-        SummaryRow("推送通道", state.channelReady)
-        SummaryRow("呼叫转移", state.callForwardReady)
+        SummaryRow("短信转发", state?.sms)
+        SummaryRow("通知转发", state?.notificationListener)
+        SummaryRow("推送通道", state?.channelReady)
+        SummaryRow("呼叫转移", state?.callForwardReady)
         Spacer(Modifier.height(16.dp))
         GlassButton(
             text = "发一条测试推送",
@@ -1189,36 +1186,35 @@ private fun DoneStep(state: SetupState) {
 }
 
 @Composable
-private fun SummaryRow(title: String, ok: Boolean) {
+private fun SummaryRow(title: String, ok: Boolean?) {
     Row(
         Modifier
             .fillMaxWidth()
             .padding(vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        StatusDot(if (ok) SystemGreen else mutedTextColor(), size = 6.dp)
+        StatusDot(if (ok == true) SystemGreen else mutedTextColor(), size = 6.dp)
         Spacer(Modifier.width(12.dp))
         Text(title, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
         Text(
-            if (ok) "已就绪" else "未完成",
+            when (ok) { true -> "已就绪"; false -> "未完成"; null -> "检查中" },
             style = MaterialTheme.typography.labelMedium,
-            color = if (ok) SystemGreen else mutedTextColor()
+            color = if (ok == true) SystemGreen else mutedTextColor()
         )
     }
 }
 
 @Composable
-private fun StatusLine(ok: Boolean, okText: String, pendingText: String) {
+private fun StatusLine(ok: Boolean?, okText: String, pendingText: String) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        StatusDot(if (ok) SystemGreen else mutedTextColor(), size = 6.dp)
+        StatusDot(if (ok == true) SystemGreen else mutedTextColor(), size = 6.dp)
         Spacer(Modifier.width(10.dp))
         Text(
-            if (ok) okText else pendingText,
+            when (ok) { true -> okText; false -> pendingText; null -> "检查中" },
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
 }
 
-private const val PERMISSION_COOLDOWN_MILLIS = 1_500L
-private const val ADVANCE_COOLDOWN_MILLIS = 900L
+private const val PERMISSION_COOLDOWN_MILLIS = 250L

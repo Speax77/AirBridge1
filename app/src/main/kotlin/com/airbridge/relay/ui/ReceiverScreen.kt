@@ -283,7 +283,6 @@ fun ReceiverScreen(
         if (bannerMessage?.id == current.id) bannerMessage = null
     }
 
-    val connected = state is NtfyReceiver.State.Connected
     val failure = (state as? NtfyReceiver.State.Failed)?.message
 
     Box(Modifier.fillMaxSize()) {
@@ -293,22 +292,8 @@ fun ReceiverScreen(
             .imePadding()
     ) {
         item {
-            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                ParticleSphere(
-                    status = when {
-                        !config.enabled || config.topic.isBlank() -> ParticleStatus.OFF
-                        connected -> ParticleStatus.NORMAL
-                        failure != null -> ParticleStatus.ERROR
-                        else -> ParticleStatus.PAUSED
-                    },
-                    modifier = Modifier.size(172.dp),
-                    messageId = loadedMessages?.let { it.firstOrNull()?.id ?: 0L } ?: -1L,
-                    active = active
-                )
-            }
-            Spacer(Modifier.height(10.dp))
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                StatusDot(statusColor(config, state), pulsing = connected, size = 8.dp)
+                StatusDot(statusColor(config, state), size = 8.dp)
                 Spacer(Modifier.width(13.dp))
                 Column(Modifier.weight(1f)) {
                     Text(statusTitle(config, state), style = MaterialTheme.typography.headlineSmall)

@@ -293,7 +293,7 @@ private fun QNavWallpaperSample(modifier: Modifier, lens: (() -> Rect)?) {
         if (bounds.width <= 0 || bounds.height <= 0) return@Canvas
         val offset = state.origin - point
         if (lens == null) {
-            drawImage(image, dstOffset = offset, dstSize = bounds)
+            drawImage(image, dstOffset = offset, dstSize = bounds, alpha = .42f)
         } else {
             val rect = lens()
             if (rect.width <= 0f || rect.height <= 0f) return@Canvas
@@ -303,7 +303,7 @@ private fun QNavWallpaperSample(modifier: Modifier, lens: (() -> Rect)?) {
             clipPath(clip) {
                 // Slight displacement in an otherwise identical sample; the image stays cached.
                 scale(1.025f, 1.025f, pivot = rect.center) {
-                    drawImage(image, dstOffset = offset, dstSize = bounds, alpha = .42f)
+                    drawImage(image, dstOffset = offset, dstSize = bounds, alpha = .30f)
                 }
             }
         }

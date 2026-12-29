@@ -114,7 +114,7 @@ fun MainScreen(
     QWallpaperHost {
     GlassScaffold { inset ->
         // 角色变化时分页与导航手势节点一起重建；窗体壁纸仍由外层共享。
-        key(pager) {
+        key(guide ?: pager) {
         SignalStage(
             pager = pager.takeIf { onboardingDone && subpage.isEmpty() },
             modifier = Modifier.padding(inset).consumeWindowInsets(inset),
@@ -159,7 +159,7 @@ fun MainScreen(
                                             onFocusConsumed = onFocusConsumed
                                         )
                                     } else {
-                                        HomeScreen(revision, active = pager.settled == Tab.HOME && !pager.state.isScrollInProgress && subpage.isEmpty(), onNavigate = pager::select,
+                                        HomeScreen(revision, onNavigate = pager::select,
                                             onOpenCallForward = { subpage = "forward" })
                                     }
                                     Tab.TRANSFER -> TransferScreen(
@@ -206,8 +206,8 @@ private fun TabBar(pager: TabPager<Tab>, entries: List<TabEntry>) {
     val dark = isAppDark()
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val shape = RoundedCornerShape(36.dp)
-    val edge = Color.White.copy(alpha = if (dark) .16f else .78f)
-    val material = if (dark) Color(0x632D3038) else Color(0x63FFFFFF)
+    val edge = Color.White.copy(alpha = if (dark) .18f else .60f)
+    val material = if (dark) Color(0x302D3038) else Color(0x26FFFFFF)
     val ink = MaterialTheme.colorScheme.onSurfaceVariant
     val activeInk = MaterialTheme.colorScheme.primary
     val haptics = LocalHapticFeedback.current
@@ -237,7 +237,7 @@ private fun TabBar(pager: TabPager<Tab>, entries: List<TabEntry>) {
     Box(Modifier.fillMaxWidth().navigationBarsPadding()
         .padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 9.dp)
         .height(64.dp)
-        .shadow(if (dark) 5.dp else 7.dp, shape, ambientColor = Color(0x241E2632), spotColor = Color(0x3027303A))
+        .shadow(if (dark) 4.dp else 5.dp, shape, ambientColor = Color(0x241E2632), spotColor = Color(0x3027303A))
         .clip(shape).onSizeChanged { barWidth = it.width; barHeight = it.height }
         .lensTap(entries.size, onPress = { pressed = it }, onTap = ::select)
         .lensSwipe(pager, barWidth.toFloat() / entries.size)
@@ -251,9 +251,9 @@ private fun TabBar(pager: TabPager<Tab>, entries: List<TabEntry>) {
         Canvas(Modifier.matchParentSize()) {
             drawRoundRect(
                 brush = Brush.verticalGradient(
-                    0f to Color.White.copy(alpha = if (dark) .07f else .17f),
+                    0f to Color.White.copy(alpha = if (dark) .06f else .11f),
                     .52f to Color.Transparent,
-                    1f to Color.Black.copy(alpha = if (dark) .09f else .035f)),
+                    1f to Color.Black.copy(alpha = if (dark) .06f else .025f)),
                 cornerRadius = CornerRadius(size.height / 2)
             )
             val lens = glassLensBounds(size.width, size.height, entries.size, pager.position, rtl,
@@ -262,23 +262,23 @@ private fun TabBar(pager: TabPager<Tab>, entries: List<TabEntry>) {
             val top = Offset(lens.left, lens.top)
             val dimensions = Size(lens.width, lens.height)
             val radius = CornerRadius(minOf(lens.width, lens.height) / 2)
-            drawRoundRect(Color.Black.copy(alpha = if (dark) .17f else .065f),
+            drawRoundRect(Color.Black.copy(alpha = if (dark) .12f else .04f),
                 topLeft = top + Offset(0f, 1.dp.toPx()), size = dimensions, cornerRadius = radius)
             // 透镜本体不填强调色，选中色仅用于图标、文本，背景由共享缓存透出。
             drawRoundRect(
                 brush = Brush.verticalGradient(
-                    0f to Color.White.copy(alpha = if (dark) .18f else .58f),
-                    .52f to Color.White.copy(alpha = if (dark) .08f else .28f),
-                    1f to Color.White.copy(alpha = if (dark) .09f else .16f),
+                    0f to Color.White.copy(alpha = if (dark) .15f else .32f),
+                    .52f to Color.White.copy(alpha = if (dark) .06f else .12f),
+                    1f to Color.White.copy(alpha = if (dark) .07f else .08f),
                     startY = lens.top, endY = lens.bottom),
                 topLeft = top, size = dimensions, cornerRadius = radius
             )
             drawRoundRect(
                 brush = Brush.linearGradient(
-                    listOf(Color.White.copy(alpha = if (dark) .40f else .90f),
-                        Color.White.copy(alpha = if (dark) .08f else .22f),
+                    listOf(Color.White.copy(alpha = if (dark) .40f else .80f),
+                        Color.White.copy(alpha = if (dark) .08f else .14f),
                         Color.Black.copy(alpha = if (dark) .13f else .07f),
-                        Color.White.copy(alpha = if (dark) .23f else .54f)),
+                        Color.White.copy(alpha = if (dark) .23f else .42f)),
                     start = Offset(lens.left, lens.top), end = Offset(lens.right, lens.bottom)),
                 topLeft = top, size = dimensions, cornerRadius = radius,
                 style = Stroke(.9.dp.toPx())

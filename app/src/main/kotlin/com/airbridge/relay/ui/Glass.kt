@@ -14,8 +14,6 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -68,13 +66,10 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.onClick
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -202,16 +197,15 @@ fun GlassButton(
     danger: Boolean = false,
     icon: ImageVector? = null,
     scaleOnPress: Boolean = true,
-    triggerOnPress: Boolean = false
+    instant: Boolean = false
 ) {
-    val background by animateColorAsState(
-        when {
-            !enabled -> fillColor()
-            danger -> Color(0xFFB72438)
-            primary -> actionColor()
-            else -> fillColor()
-        }, tween(220), label = "action"
-    )
+    val target = when {
+        !enabled -> fillColor()
+        danger -> Color(0xFFB72438)
+        primary -> actionColor()
+        else -> fillColor()
+    }
+    val background = if (instant) target else animateColorAsState(target, tween(220), label = "action").value
     val ink = when {
         !enabled -> mutedTextColor()
         primary || danger -> Color.White
@@ -220,7 +214,7 @@ fun GlassButton(
     Row(
         modifier.heightIn(min = 52.dp)
             .then(when {
-                triggerOnPress -> Modifier.pressAction(enabled, onClick)
+                instant -> Modifier.clip(CircleShape).clickable(enabled = enabled, onClick = onClick)
                 scaleOnPress -> Modifier.bounceClick(enabled, onClick)
                 else -> Modifier.pressFade(enabled, onClick)
             })
@@ -510,51 +504,6 @@ fun Modifier.pressFade(enabled: Boolean = true, onClick: () -> Unit): Modifier {
                 onClick()
             }
         )
-}
-
-/**
- * 手指按下的瞬间就触发，而不是等抬起。
- * 向导的底部按钮用它：一次物理触摸只会有一次"按下"，所以不管系统多送来几个抬起事件，
- * 都只会前进一步。
- */
-@Composable
-fun Modifier.pressAction(enabled: Boolean = true, onPress: () -> Unit): Modifier {
-    val callback by androidx.compose.runtime.rememberUpdatedState(onPress)
-    var pressed by remember { mutableStateOf(false) }
-    val haptics = LocalHapticFeedback.current
-    val alpha by animateFloatAsState(
-        targetValue = if (pressed && enabled) 0.68f else 1f,
-        animationSpec = tween(80),
-        label = "pressAction"
-    )
-    val scale by animateFloatAsState(
-        targetValue = if (pressed && enabled) 0.97f else 1f,
-        animationSpec = spring(dampingRatio = 0.76f, stiffness = 720f),
-        label = "pressActionScale"
-    )
-    return this
-        .graphicsLayer {
-            this.alpha = alpha
-            scaleX = scale
-            scaleY = scale
-        }
-        .semantics {
-            if (enabled) onClick { onPress(); true }
-        }
-        .pointerInput(enabled, haptics) {
-            awaitEachGesture {
-                awaitFirstDown(requireUnconsumed = false)
-                if (!enabled) return@awaitEachGesture
-                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                pressed = true
-                callback()
-                // 之后只等抬手，用来恢复按压反馈
-                do {
-                    val event = awaitPointerEvent()
-                } while (event.changes.any { it.pressed })
-                pressed = false
-            }
-        }
 }
 
 /* ---------- 弹层 ---------- */
