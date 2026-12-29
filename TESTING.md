@@ -98,3 +98,14 @@ Android Debug 输出在 app/build/outputs/apk/debug/。GitHub Actions 仅生成�
 - 真机新增：连续点击同一标签、跨项和快速反向点选、点击正在吸附的镜片、慢滑/甩动、三项接收端、系统减动画、深浅色与背景更换；检查通知来源选择、旧限制停机及人工确认；逐项输入正确/错误密钥、关闭/启用内容加密、断网重试、第三方互操作。均尚未实机执行。
 
 - 通道加密：5 项实际 JVM 密码测试通过（AES-256-GCM 随机 nonce、Unicode 还原、错误密钥/主题/篡改拒绝、附件认证和 ntfy 长度边界）。启用加密时不回退明文。Bark 保留其既有 GCM 协议；邮件为 TLS 传输而非端到端加密；Webhook 需要目标服务器支持自定义 Q v1 加密信封；ntfy 加密内容需 Q 接收端。内容密钥 AndroidKeyStore 存储需 Android 6.0+，实际第三方服务互操作和设备密钥存储测试仍待完成。
+
+
+### 0.3.0-dev 最终构建验证（2026-12-29）
+
+- [GitHub Actions #7](https://github.com/Speax77/AirBridge1/actions/runs/52420870631) 成功；源码 `812e1191acf07858f4112deef7a11003f780c5e8`，40 项单元测试，0 失败、0 忽略。
+- CI 验证 ZIP SHA-256：`30ef07e86a16d82e3ff5877ff959cfdc49b6d9ce3b5ccae63c939053037816b9`，已核验。CI 内 APK 使用临时调试证书，不是交付安装包。
+- 最终交付 `Q_0.3.0-dev.apk`：21,945,959 字节（20.93 MiB），SHA-256：`662b16a34da032fd7349552991424570982022289fcb5d86b15f9dc8da3f1109`。包名 com.speax77.q，版本 0.3.0-dev / code 3，应用名 Q，targetSdk 35。
+- 固定开发签名证书 SHA-256：`cca9360178e47834a91293c9920d1a3644454b373497d40d2e3d4d73155d01f1`；v1/v2/v3、zipalign 验证通过。包内 q-license.txt 与 LICENSE 一致，无 GLSL 资源。开发私钥与密码单独备份并保存，不入 Git。
+- 0.1/0.2 临时签名不同，禁止直接覆盖；未设计旧版数据导入导出，先安排旧配置和历史数据保护再更换安装。后续开发包必须复用已备份的固定证书。
+- 各通道的加密类型、接收端兼容性和 Webhook/ntfy v1 信封详见 [通道加密说明](docs/q-channel-encryption.md)。未执行第三方在线互操作或 AndroidKeyStore 真机测试。
+- 40 项测试通过不等于视觉或性能验收通过。尚未连接 ColorOS 真机；待检验点击、滑动及果冻回弹、背景透色、深浅色、前后台切换、72 小时后台稳定性以及 CPU/PSS/帧时间/耗电。
