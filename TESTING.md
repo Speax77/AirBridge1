@@ -118,3 +118,5 @@ Android Debug 输出在 app/build/outputs/apk/debug/。GitHub Actions 仅生成�
 - 模拟三次 Activity 停止与恢复，验证前台监听服务未随 Activity 停止、显式关闭后停止；不授予短信或通知读取权限，不配置或联系真实推送通道。
 - AndroidKeyStore 实际生成包装密钥，检查不同密文、解密还原、跨通道及篡改拒绝。仅使用生成的测试密钥。
 - 运行命令：`bash gradlew :app:connectedDebugAndroidTest`（仅干净测试设备）。报告与设备日志由 CI 保存。普通 Android 模拟器不能证明 ColorOS 系统回收策略、72 小时监听、真实功耗或 GPU 表现。
+
+首次设备 CI [#1](https://github.com/Speax77/AirBridge1/actions/runs/52439076205)：Android SDK 安装成功，但模拟器未在 PATH 中（`nohup: failed to run command emulator: No such file or directory`），未启动设备，5 项设备用例均未执行。普通回归 [CI #8](https://github.com/Speax77/AirBridge1/actions/runs/52439076118) 完整成功，40 项单测全部通过（0 失败、0 忽略），报告 ZIP SHA-256 已核验。设备 CI 后续采用 SDK 绝对路径、进程存活检查和独立测试 APK 编译。

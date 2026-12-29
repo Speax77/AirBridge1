@@ -34,11 +34,21 @@ jobs:
           sudo chmod a+rw /dev/kvm
           sdkmanager 'platforms;android-35' 'build-tools;35.0.0' emulator 'system-images;android-35;google_apis;x86_64'
           echo no | avdmanager create avd --force --name q-api35 --package 'system-images;android-35;google_apis;x86_64' --device pixel_2
+      - name: Compile device test APK
+        run: bash gradlew --no-daemon :app:assembleDebugAndroidTest
       - name: Start clean Android emulator
         run: |
           mkdir -p device-logs
-          nohup emulator -avd q-api35 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 2048 -cores 2 >device-logs/emulator.log 2>&1 </dev/null &
-          timeout 480 bash -c 'adb wait-for-device; until [[ "$(adb shell getprop sys.boot_completed | tr -d "\r")" == 1 ]]; do sleep 4; done'
+          test -x "$ANDROID_HOME/emulator/emulator"
+          "$ANDROID_HOME/emulator/emulator" -accel-check
+          adb start-server
+          nohup "$ANDROID_HOME/emulator/emulator" -avd q-api35 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 2048 -cores 2 >device-logs/emulator.log 2>&1 </dev/null &
+          export EMU_PID=$!
+          timeout 480 bash -c 'while kill -0 "$EMU_PID" 2>/dev/null; do
+            if [[ "$(timeout 5 adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" == 1 ]]; then exit 0; fi
+            sleep 4
+          done
+          exit 1' || { cat device-logs/emulator.log; exit 1; }
           adb shell input keyevent 82
           adb devices -l
       - name: Run real touch, lifecycle and Keystore tests
