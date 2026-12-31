@@ -20,7 +20,7 @@ class SmsReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Telephony.Sms.Intents.SMS_RECEIVED_ACTION) return
         val settings = AppGraph.settings
-        if (!settings.listening || settings.receiverRole || !settings.forwarding.smsEnabled) return
+        if (!settings.listening || !settings.forwarding.smsEnabled) return
         val event = try {
             parseEvent(intent)
         } catch (e: Exception) {
@@ -55,7 +55,7 @@ class SmsReceiver : BroadcastReceiver() {
     private fun acquireWakeLock(context: Context): PowerManager.WakeLock? {
         val pm = context.getSystemService<PowerManager>() ?: return null
         return runCatching {
-            pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Q:sms-forward").apply {
+            pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Echo:sms-forward").apply {
                 setReferenceCounted(false)
                 acquire(HOLD_MILLIS + 2_000L)
             }

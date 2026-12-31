@@ -11,8 +11,6 @@ object Relay {
     /** 返回发送任务的 Job；未开启对应转发类型或去重时返回 null。 */
     fun submit(context: Context, event: RelayEvent): Job? {
         val app = context.applicationContext
-        // 接收端不转发本机消息，否则两台手机互收会绕成环
-        if (AppGraph.settings.receiverRole) return null
         // 关闭监听后不再处理采集事件；手动测试推送仍放行
         if (!AppGraph.settings.listening && event.type != EventType.TEST) return null
         if (!AppGraph.settings.forwarding.accepts(event)) return null
@@ -20,7 +18,7 @@ object Relay {
 
         return AppGraph.scope.launch {
             val settings = AppGraph.settings
-            if (settings.receiverRole || (!settings.listening && event.type != EventType.TEST) ||
+            if ((!settings.listening && event.type != EventType.TEST) ||
                 !settings.forwarding.accepts(event)) return@launch
             val id = MessageQueue.enqueue(app, event)
             // 关闭监听后，仅这次手动测试可以发送，不顺带补发存量消息。

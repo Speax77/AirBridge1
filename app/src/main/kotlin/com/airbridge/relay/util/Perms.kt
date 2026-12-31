@@ -14,7 +14,6 @@ import android.provider.Settings
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.core.content.getSystemService
-import com.airbridge.relay.AirBridgeApp
 import com.airbridge.relay.service.RelayService
 
 object Perms {
@@ -23,12 +22,9 @@ object Perms {
         val sms: Boolean,
         val phone: Boolean,
         val callLog: Boolean,
-        val callPhone: Boolean,
+        val contacts: Boolean,
         val postNotifications: Boolean,
         val notificationsEnabled: Boolean,
-        val inboxChannelEnabled: Boolean,
-        val inboxChannelHigh: Boolean,
-        val notificationsAlerting: Boolean,
         val backgroundRestricted: Boolean,
         val backgroundDataRestricted: Boolean,
         val powerSaveMode: Boolean,
@@ -50,19 +46,8 @@ object Perms {
         "com.iqoo.secure" to "com.iqoo.secure.ui.phoneoptimize.AddWhiteListActivity"
     )
 
-    // 旧系统用拨号盘确认转移，不向用户申请用不到的直接拨号权限。
-    fun relayPermissions(): Array<String> = buildList {
-        add(Manifest.permission.RECEIVE_SMS)
-        add(Manifest.permission.READ_PHONE_STATE)
-        add(Manifest.permission.READ_CALL_LOG)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) add(Manifest.permission.CALL_PHONE)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) add(Manifest.permission.POST_NOTIFICATIONS)
-    }.toTypedArray()
-
     fun snapshot(context: Context): Snapshot {
         val manager = NotificationManagerCompat.from(context)
-        // Android 5–7 没有通知渠道，只检查应用级通知开关。
-        val inboxChannel = manager.getNotificationChannelCompat(AirBridgeApp.CHANNEL_INBOX)
         val activityManager = context.getSystemService<ActivityManager>()
         val backgroundRestricted = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P &&
             activityManager?.isBackgroundRestricted == true
@@ -75,16 +60,10 @@ object Perms {
             sms = granted(context, Manifest.permission.RECEIVE_SMS),
             phone = granted(context, Manifest.permission.READ_PHONE_STATE),
             callLog = granted(context, Manifest.permission.READ_CALL_LOG),
-            callPhone = Build.VERSION.SDK_INT < Build.VERSION_CODES.O || granted(context, Manifest.permission.CALL_PHONE),
+            contacts = granted(context, Manifest.permission.READ_CONTACTS),
             postNotifications = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
                 granted(context, Manifest.permission.POST_NOTIFICATIONS),
             notificationsEnabled = manager.areNotificationsEnabled(),
-            inboxChannelEnabled = inboxChannel == null ||
-                inboxChannel.importance != NotificationManagerCompat.IMPORTANCE_NONE,
-            inboxChannelHigh = inboxChannel == null ||
-                inboxChannel.importance >= NotificationManagerCompat.IMPORTANCE_HIGH,
-            notificationsAlerting = inboxChannel == null ||
-                inboxChannel.sound != null || inboxChannel.shouldVibrate(),
             backgroundRestricted = backgroundRestricted,
             backgroundDataRestricted = dataRestricted,
             powerSaveMode = powerSaveMode,

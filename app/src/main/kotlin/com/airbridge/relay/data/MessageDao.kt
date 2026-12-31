@@ -20,13 +20,16 @@ interface MessageDao {
     @Query("SELECT COUNT(*) FROM messages WHERE status = 'PENDING'")
     suspend fun pendingCountNow(): Int
 
-    @Query("SELECT COUNT(*) FROM messages WHERE status = 'SENT' AND sentAt >= :since")
-    fun sentSince(since: Long): Flow<Int>
+    @Query("SELECT COALESCE((SELECT sent FROM daily_totals WHERE day = :day), 0)")
+    fun sentToday(day: String): Flow<Int>
 
-    @Query("UPDATE messages SET sentChannels = :channels WHERE id = :id")
-    suspend fun checkpointChannels(id: Long, channels: String)
+    @Query("INSERT OR REPLACE INTO daily_totals (day, sent) VALUES (:day, COALESCE((SELECT sent FROM daily_totals WHERE day = :day), 0) + 1)")
+    suspend fun increment(day: String)
 
-    @Query("SELECT * FROM messages ORDER BY createdAt DESC LIMIT :limit")
+    @Query("DELETE FROM daily_totals WHERE day != :day")
+    suspend fun forgetOtherDays(day: String)
+
+    @Query("SELECT * FROM messages WHERE status != 'PENDING' ORDER BY createdAt DESC, id DESC LIMIT :limit")
     fun recent(limit: Int): Flow<List<MessageEntity>>
 
     @Query("SELECT COUNT(*) FROM messages WHERE status = 'PENDING'")
@@ -45,12 +48,10 @@ interface MessageDao {
         sentChannels: String
     )
 
-    @Query("DELETE FROM messages WHERE createdAt < :cutoff")
-    suspend fun purge(cutoff: Long)
+    @Query("DELETE FROM messages WHERE status != 'PENDING' AND id NOT IN " +
+        "(SELECT id FROM messages WHERE status != 'PENDING' ORDER BY createdAt DESC, id DESC LIMIT :limit)")
+    suspend fun trimHistory(limit: Int)
 
     @Query("DELETE FROM messages WHERE status != 'PENDING'")
     suspend fun clearFinished()
-
-    @Query("DELETE FROM messages")
-    suspend fun clear()
 }

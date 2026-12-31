@@ -24,35 +24,6 @@ import androidx.compose.ui.unit.dp
 
 /** 列表分组标题。 */
 @Composable
-fun SectionCaption(text: String, modifier: Modifier = Modifier) {
-    Text(
-        text,
-        style = MaterialTheme.typography.labelMedium,
-        color = mutedTextColor(),
-        modifier = modifier
-    )
-}
-
-@Composable
-fun RoundToggle(
-    icon: ImageVector,
-    label: String,
-    checked: Boolean,
-    onToggle: (Boolean) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val tone by animateColorAsState(if (checked) MaterialTheme.colorScheme.onSurface else mutedTextColor(), tween(180), label = "toggle")
-    val bg by animateColorAsState(if (checked) actionColor() else fillColor(), tween(180), label = "toggleBg")
-    Column(modifier.bounceClick { onToggle(!checked) }, horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.size(50.dp).clip(CircleShape).background(bg), contentAlignment = Alignment.Center) {
-            Icon(icon, null, tint = if (checked) Color.White else tone, modifier = Modifier.size(22.dp))
-        }
-        Spacer(Modifier.height(7.dp))
-        Text(label, style = MaterialTheme.typography.labelMedium, color = tone)
-    }
-}
-
-@Composable
 fun SmallButton(
     text: String,
     onClick: () -> Unit,

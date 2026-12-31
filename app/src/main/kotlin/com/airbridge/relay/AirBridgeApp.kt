@@ -1,16 +1,14 @@
 package com.airbridge.relay
 
 import android.app.Application
-import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
-import android.media.AudioAttributes
 import android.os.Build
-import android.provider.Settings
 import com.airbridge.relay.core.AppGraph
 import com.airbridge.relay.i18n.AppLanguage
-import com.airbridge.relay.transfer.LanNetwork
+import com.airbridge.relay.data.AppDatabase
+import kotlinx.coroutines.launch
 import com.airbridge.relay.work.FlushScheduler
 
 class AirBridgeApp : Application() {
@@ -22,7 +20,9 @@ class AirBridgeApp : Application() {
     override fun onCreate() {
         super.onCreate()
         AppGraph.init(this)
-        LanNetwork.init(this)
+        AppGraph.scope.launch {
+            AppDatabase.get(this@AirBridgeApp).messageDao().trimHistory(AppGraph.settings.historyLimit)
+        }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) createChannels()
         FlushScheduler.periodic(this)
@@ -52,31 +52,11 @@ class AirBridgeApp : Application() {
             }
         )
 
-        manager.createNotificationChannel(
-            NotificationChannel(
-                CHANNEL_INBOX,
-                getString(R.string.channel_inbox),
-                NotificationManager.IMPORTANCE_HIGH
-            ).apply {
-                description = getString(R.string.channel_inbox_desc)
-                enableVibration(true)
-                vibrationPattern = longArrayOf(0, 250, 180, 250)
-                setSound(
-                    Settings.System.DEFAULT_NOTIFICATION_URI,
-                    AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_NOTIFICATION)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                        .build()
-                )
-                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
-                setShowBadge(true)
-            }
-        )
+        manager.deleteNotificationChannel("relay_inbox")
     }
 
     companion object {
         const val CHANNEL_STATUS = "relay_status"
         const val CHANNEL_ALERT = "relay_alert"
-        const val CHANNEL_INBOX = "relay_inbox"
     }
 }

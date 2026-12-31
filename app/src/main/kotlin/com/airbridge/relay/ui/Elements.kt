@@ -41,17 +41,6 @@ fun Segment(labels: List<String>, index: Int, onSelect: (Int) -> Unit) {
 }
 
 @Composable
-fun AppHeader(role: String, settings: () -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(role, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
-        Spacer(Modifier.weight(1f))
-        Box(Modifier.size(48.dp).pressFade(onClick = settings), contentAlignment = Alignment.CenterEnd) {
-            Icon(Icons.Outlined.Settings, "设置", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(24.dp))
-        }
-    }
-}
-
-@Composable
 fun ActionLine(icon: ImageVector, title: String, value: String = "", onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().heightIn(min = 54.dp).rowPress { onClick() }.padding(vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically) {
@@ -64,31 +53,6 @@ fun ActionLine(icon: ImageVector, title: String, value: String = "", onClick: ()
     }
 }
 
-@Composable
-fun Disclosure(label: String, expanded: Boolean, onToggle: () -> Unit) {
-    val spin = animateFloatAsState(if (expanded) 90f else 0f, tween(220), label = "angle")
-    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).rowPress(onClick = onToggle).padding(vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically) {
-        Text(label, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-        Icon(Icons.Rounded.ChevronRight, null, Modifier.size(21.dp).graphicsLayer { rotationZ = spin.value },
-            tint = mutedTextColor())
-    }
-}
-
-@Composable
-fun HelpSteps(label: String, steps: List<com.airbridge.relay.send.GuideStep>, tip: String? = null) {
-    var open by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
-    Disclosure(label, open) { open = !open }
-    AnimatedVisibility(open) {
-        Column(Modifier.padding(bottom = 16.dp)) {
-            steps.forEachIndexed { index, step -> GuideStepRow(index + 1, step) }
-            tip?.let { TipRow(it) }
-        }
-    }
-}
-
-// 弹层拥有独立的 Window，手动选择深色时也要同步系统栏图标。
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SheetHandle() {
     val view = androidx.compose.ui.platform.LocalView.current

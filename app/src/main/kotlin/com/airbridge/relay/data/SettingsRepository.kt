@@ -8,7 +8,6 @@ import kotlinx.coroutines.flow.update
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
-import java.util.UUID
 
 @Serializable
 data class ChannelConfig(
@@ -23,57 +22,6 @@ enum class ThemeMode {
     SYSTEM,
     LIGHT,
     DARK
-}
-
-/**
- * 接收端配置。
- *
- * 打开 [enabled] 后这台手机变成接收端：不再采集本机短信 / 通知 / 来电，
- * 而是订阅 ntfy 主题，把另一台 AirBridge 推过来的消息弹成本地通知。
- * 服务器、主题、token 与发送通道里的 ntfy 是各自独立的一份。
- */
-@Serializable
-data class ReceiverConfig(
-    val enabled: Boolean = false,
-    val server: String = "https://ntfy.sh",
-    val topic: String = "",
-    val token: String = "",
-    val encryptionKey: String = ""
-) {
-    /** 主题名相当于密码，按 ntfy 的规则只保留字母、数字、下划线和连字符。 */
-    fun normalized(): ReceiverConfig = copy(
-        server = server.trim().ifBlank { "https://ntfy.sh" }.trimEnd('/'),
-        topic = topic.trim().replace(Regex("[^A-Za-z0-9_-]+"), "-").trim('-'),
-        token = token.trim(),
-        encryptionKey = encryptionKey.trim()
-    )
-}
-
-/** 来电通知里要显示哪些详情；号码始终显示，其余字段由用户自己勾选。 */
-@Serializable
-data class CallDetailOptions(
-    val showArea: Boolean = true,
-    val showTime: Boolean = true,
-    val showRingDuration: Boolean = true,
-    val showContact: Boolean = true,
-    val showViaNumber: Boolean = true,
-    val showForwarded: Boolean = true
-)
-
-@Serializable
-data class CallForwardConfig(
-    val targetNumber: String = "",
-    val simSlot: Int = -1,
-    val mode: String = MODE_NO_ANSWER,
-    val scheduleEnabled: Boolean = false,
-    val scheduleOnMinute: Int = 8 * 60,
-    val scheduleOffMinute: Int = 22 * 60,
-    val lastMessage: String = ""
-) {
-    companion object {
-        const val MODE_ALWAYS = "ALWAYS"
-        const val MODE_NO_ANSWER = "NO_ANSWER"
-    }
 }
 
 class SettingsRepository(context: Context) {
@@ -97,59 +45,10 @@ class SettingsRepository(context: Context) {
     )
         private set
 
-    @Volatile
-    var callForward: CallForwardConfig = read(KEY_CALL_FORWARD, CallForwardConfig())
-        private set
-
-    @Volatile
-    var callDetailOptions: CallDetailOptions = read(KEY_CALL_DETAIL_OPTIONS, CallDetailOptions())
-        private set
-
-    private var protectedReceiver: ReceiverConfig = read(KEY_RECEIVER, ReceiverConfig())
-
-    @Volatile
-    var receiver: ReceiverConfig = protectedReceiver.copy(
-        encryptionKey = restoreSecret("receiver", protectedReceiver.encryptionKey)
-    )
-        private set
-
-    /**
-     * 设备角色：true 表示这台手机选择了接收端，false 表示发送端。
-     * 与「正在接收」开关分开保存：关掉开关只是暂停接收，仍停留在接收端界面，方便改完配置再打开。
-     * 旧版本没有这个键，按 receiver.enabled 推断；已经填过接收主题的也按接收端处理，
-     * 避免从旧版升级时把暂停接收的用户误当成发送端。
-     */
-    @Volatile
-    var receiverRole: Boolean = if (prefs.contains(KEY_RECEIVER_ROLE)) {
-        prefs.getBoolean(KEY_RECEIVER_ROLE, false)
-    } else {
-        receiver.enabled || receiver.topic.isNotBlank()
-    }
-        private set
-
-    /**
-     * 引导里选择的接收端平台："iphone" 或 "android"。
-     * 空串表示还没选过（旧版本升级），按 iPhone 处理，保持原来的文案和行为。
-     */
-    var receiverPlatform: String = prefs.getString(KEY_RECEIVER_PLATFORM, "").orEmpty()
-        private set
-
-    /** 接收端是不是安卓手机：呼叫转移等页面据此把「iPhone」换成「另一台手机」。 */
-    val receiverIsAndroid: Boolean get() = receiverPlatform == "android"
-
-    // 两套界面共用同一份数据。只在主界面创建时选择布局，切换不重载业务配置。
-    var minimalMode: Boolean
-        get() = prefs.getBoolean(KEY_MINIMAL_MODE, false)
-        set(enabled) { prefs.edit().putBoolean(KEY_MINIMAL_MODE, enabled).apply() }
-
     var themeMode: ThemeMode = read(KEY_THEME_MODE, ThemeMode.LIGHT)
         private set
 
-    /** 界面语言：zh / en / ja / ko / es / fr / de / ru / pt，由 AppLanguage 负责应用与翻译。 */
-    var language: String = prefs.getString(KEY_LANGUAGE, "zh").orEmpty().ifBlank { "zh" }
-        private set
-
-    private var protectedChannels: List<ChannelConfig> = read(KEY_CHANNELS, emptyList())
+    private var protectedChannels: List<ChannelConfig> = read<List<ChannelConfig>>(KEY_CHANNELS, emptyList()).filter { it.id == "bark" }
 
     @Volatile
     var channels: List<ChannelConfig> = protectedChannels.map { channel ->
@@ -160,43 +59,33 @@ class SettingsRepository(context: Context) {
     var recentPackages: List<String> = read(KEY_RECENT_PACKAGES, emptyList())
         private set
 
-    /** 应用最近一次成功设置的呼叫转移状态（用于定时任务和未接来电判断）。 */
     @Volatile
-    var callForwardActive: Boolean = prefs.getBoolean(KEY_CALL_FORWARD_ACTIVE, false)
+    var historyLimit = prefs.getInt("history_limit", 100).coerceIn(0, 200)
         private set
 
-    /** 新手引导是否走过一遍。 */
-    var onboardingDone: Boolean = prefs.getBoolean(KEY_ONBOARDING_DONE, false)
-        private set
+    fun updateHistoryLimit(limit: Int) {
+        historyLimit = limit.coerceIn(0, 200)
+        prefs.edit().putInt("history_limit", historyLimit).apply()
+        bump()
+    }
 
-    /** 首次进入主界面时的横滑提示是否已经播放过。 */
-    var swipeHintShown: Boolean = prefs.getBoolean(KEY_SWIPE_HINT_SHOWN, false)
-        private set
+    val barkReady: Boolean get() = channels.any { it.enabled && !it.params["device_key"].isNullOrBlank() }
+
+    private val wasReceiver = prefs.getBoolean("receiver_role", !prefs.getString("receiver", null).isNullOrEmpty())
 
     /** 总监听开关：关闭后停止前台服务、不再采集和转发，重新打开 App 或重启手机后保持关闭。 */
     @Volatile
-    var listening: Boolean = prefs.getBoolean(KEY_LISTENING, true) && (receiverRole || !forwarding.requiresReview)
+    var listening: Boolean = prefs.getBoolean(KEY_LISTENING, channels.isNotEmpty()) &&
+        !wasReceiver && !forwarding.requiresReview && barkReady
         private set
 
     /** 隐藏后台：开启后 App 不出现在最近任务列表，避免随手一键清理时误删。 */
     var hideFromRecents: Boolean = prefs.getBoolean(KEY_HIDE_FROM_RECENTS, false)
         private set
 
-    /** 后台引导里无法自动检测的步骤，用户从系统设置返回后手动确认；key 为「品牌:步骤序号」。 */
-    var backgroundConfirmed: Set<String> =
-        prefs.getStringSet(KEY_BACKGROUND_CONFIRMED, emptySet())?.toSet().orEmpty()
-        private set
-
     init {
-        // Upgrade legacy plaintext content keys only after successful AndroidKeyStore wrapping.
-        // If the keystore is unavailable, preserve disk values but prohibit encrypted sends until reconfigured.
-        val migratedReceiver = protectedReceiver.copy(
-            encryptionKey = migrateSecret("receiver", protectedReceiver.encryptionKey)
-        )
-        if (migratedReceiver != protectedReceiver && prefs.edit()
-                .putString(KEY_RECEIVER, json.encodeToString(migratedReceiver)).commit()) {
-            protectedReceiver = migratedReceiver
-            receiver = migratedReceiver.copy(encryptionKey = restoreSecret("receiver", migratedReceiver.encryptionKey))
+        if (wasReceiver) {
+            prefs.edit().putBoolean(KEY_LISTENING, false).putBoolean("receiver_role", false).apply()
         }
         val migratedChannels = protectedChannels.map { channel ->
             mapContentKey(channel) { migrateSecret(channel.id, it) }
@@ -206,21 +95,13 @@ class SettingsRepository(context: Context) {
             protectedChannels = migratedChannels
             channels = migratedChannels.map { channel -> mapContentKey(channel) { restoreSecret(channel.id, it) } }
         }
-        if (!prefs.contains(KEY_FORWARDING) || prefs.contains(LEGACY_FORWARDING_KEY) || (!receiverRole && forwarding.requiresReview)) {
+        if (!prefs.contains(KEY_FORWARDING) || prefs.contains(LEGACY_FORWARDING_KEY) || forwarding.requiresReview) {
             prefs.edit()
                 .putString(KEY_FORWARDING, json.encodeToString(forwarding))
                 .remove(LEGACY_FORWARDING_KEY)
                 .putBoolean(KEY_LISTENING, listening)
                 .apply()
         }
-    }
-
-    fun setBackgroundStepConfirmed(stepKey: String, confirmed: Boolean) {
-        val next = if (confirmed) backgroundConfirmed + stepKey else backgroundConfirmed - stepKey
-        if (next == backgroundConfirmed) return
-        backgroundConfirmed = next
-        prefs.edit().putStringSet(KEY_BACKGROUND_CONFIRMED, next).apply()
-        bump()
     }
 
     fun setHideFromRecents(enabled: Boolean) {
@@ -231,24 +112,11 @@ class SettingsRepository(context: Context) {
     }
 
     fun setListening(enabled: Boolean) {
-        if (enabled && !receiverRole && forwarding.requiresReview) return
+        if (enabled && (!barkReady || forwarding.requiresReview)) return
         if (listening == enabled) return
         listening = enabled
         prefs.edit().putBoolean(KEY_LISTENING, enabled).apply()
         bump()
-    }
-
-    fun setOnboardingDone(done: Boolean) {
-        if (onboardingDone == done) return
-        onboardingDone = done
-        prefs.edit().putBoolean(KEY_ONBOARDING_DONE, done).apply()
-        bump()
-    }
-
-    fun markSwipeHintShown() {
-        if (swipeHintShown) return
-        swipeHintShown = true
-        prefs.edit().putBoolean(KEY_SWIPE_HINT_SHOWN, true).apply()
     }
 
     fun updateForwarding(block: (ForwardingPreferences) -> ForwardingPreferences) {
@@ -266,75 +134,17 @@ class SettingsRepository(context: Context) {
         write(KEY_FORWARDING, forwarding)
     }
 
-    fun updateCallForward(block: (CallForwardConfig) -> CallForwardConfig) {
-        callForward = block(callForward)
-        write(KEY_CALL_FORWARD, callForward)
-    }
-
-    fun updateCallDetailOptions(block: (CallDetailOptions) -> CallDetailOptions) {
-        callDetailOptions = block(callDetailOptions)
-        write(KEY_CALL_DETAIL_OPTIONS, callDetailOptions)
-    }
-
-    @Synchronized
-    fun updateReceiver(block: (ReceiverConfig) -> ReceiverConfig): Boolean {
-        val next = block(receiver).normalized()
-        val protected = if (next.encryptionKey == receiver.encryptionKey) protectedReceiver.encryptionKey
-            else ChannelSecretStore.protect("receiver", next.encryptionKey) ?: return false
-        val stored = next.copy(encryptionKey = protected)
-        if (!prefs.edit().putString(KEY_RECEIVER, json.encodeToString(stored)).commit()) return false
-        protectedReceiver = stored
-        receiver = next
-        bump()
-        return true
-    }
-
-    fun setReceiverRole(value: Boolean) {
-        if (receiverRole == value) return
-        val editor = prefs.edit().putBoolean(KEY_RECEIVER_ROLE, value)
-        if (!value && forwarding.requiresReview) {
-            listening = false
-            editor.putBoolean(KEY_LISTENING, false)
-        }
-        receiverRole = value
-        editor.apply()
-        bump()
-    }
-
-    fun setReceiverPlatform(value: String) {
-        val clean = value.trim().lowercase().take(16)
-        if (receiverPlatform == clean) return
-        receiverPlatform = clean
-        prefs.edit().putString(KEY_RECEIVER_PLATFORM, clean).apply()
-        bump()
-    }
-
     fun updateThemeMode(mode: ThemeMode) {
         if (themeMode == mode && prefs.contains(KEY_THEME_MODE)) return
         themeMode = mode
         write(KEY_THEME_MODE, mode)
     }
 
-    fun updateLanguage(code: String) {
-        val clean = code.trim().take(8)
-        if (clean.isBlank() || language == clean) return
-        language = clean
-        prefs.edit().putString(KEY_LANGUAGE, clean).apply()
-        bump()
-    }
-
-    /** 安装 ID：反馈限流用，本机生成一次后固定，不涉及任何个人信息。 */
-    fun installId(): String {
-        prefs.getString(KEY_INSTALL_ID, null)?.takeIf { it.isNotBlank() }?.let { return it }
-        val id = UUID.randomUUID().toString()
-        prefs.edit().putString(KEY_INSTALL_ID, id).apply()
-        return id
-    }
-
     fun channel(id: String): ChannelConfig = channels.firstOrNull { it.id == id } ?: ChannelConfig(id)
 
     @Synchronized
     fun updateChannel(config: ChannelConfig): Boolean {
+        if (config.id != "bark") return false
         val keyName = ChannelSecretStore.contentKeyName(config.id)
         val previous = channel(config.id)
         val previousStored = protectedChannels.firstOrNull { it.id == config.id }
@@ -371,13 +181,6 @@ class SettingsRepository(context: Context) {
         write(KEY_RECENT_PACKAGES, recentPackages)
     }
 
-    fun setCallForwardActive(active: Boolean) {
-        if (callForwardActive == active) return
-        callForwardActive = active
-        prefs.edit().putBoolean(KEY_CALL_FORWARD_ACTIVE, active).apply()
-        bump()
-    }
-
     private inline fun <reified T> read(key: String, default: T): T =
         prefs.getString(key, null)
             ?.let { raw -> runCatching { json.decodeFromString<T>(raw) }.getOrNull() }
@@ -396,23 +199,11 @@ class SettingsRepository(context: Context) {
         const val PREFS = "airbridge"
         const val KEY_FORWARDING = "forwarding"
         const val LEGACY_FORWARDING_KEY = "rules"
-        const val KEY_CALL_FORWARD = "call_forward"
-        const val KEY_CALL_DETAIL_OPTIONS = "call_detail_options"
-        const val KEY_RECEIVER = "receiver"
-        const val KEY_RECEIVER_ROLE = "receiver_role"
-        const val KEY_RECEIVER_PLATFORM = "receiver_platform"
-        const val KEY_MINIMAL_MODE = "minimal_mode"
         const val KEY_THEME_MODE = "theme_mode"
-        const val KEY_LANGUAGE = "language"
-        const val KEY_INSTALL_ID = "install_id"
         const val KEY_CHANNELS = "channels"
         const val KEY_RECENT_PACKAGES = "recent_packages"
-        const val KEY_CALL_FORWARD_ACTIVE = "call_forward_active"
-        const val KEY_ONBOARDING_DONE = "onboarding_done"
-        const val KEY_SWIPE_HINT_SHOWN = "swipe_hint_shown"
         const val KEY_LISTENING = "listening_enabled"
         const val KEY_HIDE_FROM_RECENTS = "hide_from_recents"
-        const val KEY_BACKGROUND_CONFIRMED = "background_confirmed"
         const val MAX_RECENT_PACKAGES = 60
     }
 }

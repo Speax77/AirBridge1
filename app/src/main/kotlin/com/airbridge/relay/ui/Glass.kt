@@ -89,29 +89,6 @@ import kotlinx.coroutines.delay
 @Composable fun actionColor(): Color = if (isAppDark()) Color(0xFF176AC5) else SystemBlue
 
 @Composable
-fun GlassBackground(modifier: Modifier = Modifier) {
-    QBackdrop(modifier.fillMaxSize())
-}
-
-@Composable
-fun GlassScaffold(
-    modifier: Modifier = Modifier,
-    bottomBar: @Composable (() -> Unit)? = null,
-    content: @Composable (PaddingValues) -> Unit
-) {
-    Box(modifier.fillMaxSize()) {
-        GlassBackground()
-        Scaffold(
-            containerColor = Color.Transparent,
-            contentColor = MaterialTheme.colorScheme.onBackground,
-            bottomBar = { bottomBar?.invoke() },
-            content = content
-        )
-    }
-}
-
-// 全部页面采用连续排版。只有悬在内容上方的通知和模态弹窗需要不透明底色。
-@Composable
 fun GlassCard(
     modifier: Modifier = Modifier,
     corner: Dp = 20.dp,
@@ -131,61 +108,6 @@ fun GlassCard(
             .padding(inset), content = content
     )
 }
-
-@Composable
-fun GlassTile(
-    modifier: Modifier = Modifier,
-    onClick: (() -> Unit)? = null,
-    content: @Composable RowScope.() -> Unit
-) = SurfaceRow(modifier, onClick, content)
-
-/** 卡片内的行：无底色，按下浮出一层浅灰。 */
-@Composable
-fun SurfaceRow(
-    modifier: Modifier = Modifier,
-    onClick: (() -> Unit)? = null,
-    content: @Composable RowScope.() -> Unit
-) {
-    Row(
-        modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .then(if (onClick != null) Modifier.rowPress(onClick = onClick) else Modifier)
-            .padding(vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        content = content
-    )
-}
-
-// 用字距和留白区分行，不在列表上画线。
-@Composable
-fun Hairline(modifier: Modifier = Modifier, start: Dp = 0.dp) {
-    Spacer(modifier.height(if (start > 0.dp) 2.dp else 5.dp))
-}
-
-/** 页面大标题，左侧标题、右侧可选操作。 */
-@Composable
-fun PageHeader(
-    title: String,
-    trailing: @Composable RowScope.() -> Unit = {}
-) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(top = 6.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(
-            title,
-            style = MaterialTheme.typography.headlineMedium,
-            color = MaterialTheme.colorScheme.onBackground,
-            modifier = Modifier.weight(1f)
-        )
-        trailing()
-    }
-}
-
-/* ---------- 控件 ---------- */
 
 @Composable
 fun GlassButton(
@@ -328,86 +250,6 @@ fun GlassSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
     }
 }
 
-/**
- * 选择胶囊：选中用墨色反白（像 iOS 筛选胶囊），未选中是浅灰底灰字。
- * 强调色只留给按钮、链接和运行状态。
- */
-@Composable
-fun GlassChip(
-    text: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    icon: ImageVector? = null
-) {
-    val shape = CircleShape
-    val ink = MaterialTheme.colorScheme.onSurface
-    val paper = pageColor()
-    val fill by animateColorAsState(
-        targetValue = if (selected) ink else fillColor(),
-        animationSpec = tween(110),
-        label = "chipFill"
-    )
-    val contentColor by animateColorAsState(
-        targetValue = if (selected) paper else mutedTextColor(),
-        animationSpec = tween(110),
-        label = "chipText"
-    )
-
-    Row(
-        modifier = Modifier
-            .bounceClick(onClick = onClick)
-            .clip(shape)
-            .background(fill)
-            .padding(horizontal = 16.dp, vertical = 11.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        if (icon != null) {
-            Icon(icon, contentDescription = null, tint = contentColor, modifier = Modifier.size(17.dp))
-            Spacer(Modifier.width(6.dp))
-        }
-        Text(
-            text,
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-            color = contentColor
-        )
-    }
-}
-
-/** 会呼吸的状态点。只有 pulsing 时才创建动画，列表中大量静态圆点不会空转。 */
-@Composable
-fun StatusDot(color: Color, pulsing: Boolean = false, size: Dp = 8.dp) {
-    if (!pulsing) {
-        Box(Modifier.size(size).clip(CircleShape).background(color))
-        return
-    }
-    val transition = rememberInfiniteTransition(label = "pulse")
-    val scaleState = transition.animateFloat(
-        1f, 2f,
-        infiniteRepeatable(tween(1800, easing = FastOutSlowInEasing), RepeatMode.Restart),
-        label = "scale"
-    )
-    val alphaState = transition.animateFloat(
-        0.4f, 0f,
-        infiniteRepeatable(tween(1800, easing = FastOutSlowInEasing), RepeatMode.Restart),
-        label = "alpha"
-    )
-
-    Canvas(Modifier.size(size)) {
-        val radius = this.size.minDimension / 2f
-        // 在绘制阶段读取动画值，避免每帧重组
-        drawCircle(
-            color = color.copy(alpha = alphaState.value),
-            radius = radius * scaleState.value,
-            center = center
-        )
-        drawCircle(color = color, radius = radius, center = center)
-    }
-}
-
-/* ---------- 动效 ---------- */
-
-/** 按下时快速回弹，去掉系统默认的涟漪；松手收得干脆，不拖尾。 */
 @Composable
 fun Modifier.bounceClick(enabled: Boolean = true, onClick: () -> Unit): Modifier {
     val interaction = remember { MutableInteractionSource() }
@@ -513,38 +355,3 @@ fun Modifier.pressFade(enabled: Boolean = true, onClick: () -> Unit): Modifier {
 fun sheetColor(): Color = cardColor()
 
 val SheetShape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp)
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun InfoSheet(title: String, body: String, onDismiss: () -> Unit) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(
-        scrimColor = androidx.compose.ui.graphics.Color.Black.copy(alpha = .23f),
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = sheetColor(),
-        shape = SheetShape,
-        dragHandle = { SheetHandle() }
-    ) {
-        Column(
-            signalSheetModifier()
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp)
-                .padding(bottom = 36.dp)
-        ) {
-            Text(
-                title,
-                style = MaterialTheme.typography.titleLarge,
-                modifier = Modifier.revealOnEnter(0)
-            )
-            Spacer(Modifier.height(10.dp))
-            Text(
-                body,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.revealOnEnter(1)
-            )
-        }
-    }
-}

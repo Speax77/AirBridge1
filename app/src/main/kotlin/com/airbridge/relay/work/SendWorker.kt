@@ -14,7 +14,7 @@ class SendWorker(appContext: Context, params: WorkerParameters) : CoroutineWorke
         val settings = AppGraph.settings
         if (!settings.listening) return Result.success()
         RelayService.ensureRunning(applicationContext)
-        if (settings.receiverRole || settings.forwarding.paused) return Result.success()
+        if (settings.forwarding.paused) return Result.success()
         return if (MessageQueue.flush(applicationContext)) Result.success() else Result.retry()
     }
 }

@@ -3,7 +3,6 @@ package com.airbridge.relay.send
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -12,10 +11,9 @@ import java.util.concurrent.TimeUnit
 object Http {
 
     private val JSON = "application/json; charset=utf-8".toMediaType()
-    private val TEXT = "text/plain; charset=utf-8".toMediaType()
 
     private val client: OkHttpClient = OkHttpClient.Builder()
-        .followSslRedirects(false)
+        .followRedirects(false)
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)
         .writeTimeout(20, TimeUnit.SECONDS)
@@ -36,39 +34,6 @@ object Http {
                 .build()
         }
 
-    suspend fun postText(url: String, text: String, headers: Map<String, String> = emptyMap()): Result =
-        execute {
-            Request.Builder()
-                .url(url)
-                .post(text.toRequestBody(TEXT))
-                .apply { headers.forEach { (key, value) -> header(key, value) } }
-                .build()
-        }
-
-    suspend fun getJson(url: String, headers: Map<String, String> = emptyMap()): Result =
-        execute {
-            Request.Builder()
-                .url(url)
-                .get()
-                .apply { headers.forEach { (key, value) -> header(key, value) } }
-                .build()
-        }
-
-    /** PUT 原始字节（ntfy 附件上传）。 */
-    suspend fun putBytes(
-        url: String,
-        bytes: ByteArray,
-        mediaType: String,
-        headers: Map<String, String> = emptyMap()
-    ): Result = execute {
-        Request.Builder()
-            .url(url)
-            .put(bytes.toRequestBody(mediaType.toMediaTypeOrNull() ?: "application/octet-stream".toMediaType()))
-            .apply { headers.forEach { (key, value) -> header(key, value) } }
-            .build()
-    }
-
-    /** 构建请求（如地址写错、请求头含非法字符）和网络异常都收敛成失败结果，不让发送协程崩溃。 */
     private suspend fun execute(build: () -> Request): Result = withContext(Dispatchers.IO) {
         try {
             val request = build()

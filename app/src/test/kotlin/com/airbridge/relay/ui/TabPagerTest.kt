@@ -4,30 +4,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class TabPagerTest {
-    @Test fun slowDragUsesTheSameThresholdInBothDirections() {
-        assertEquals(1, snapTab(1.32f, true, 0f, 4))
-        assertEquals(2, snapTab(1.38f, true, 0f, 4))
-        assertEquals(2, snapTab(1.68f, false, 0f, 4))
-        assertEquals(1, snapTab(1.62f, false, 0f, 4))
-    }
-
-    @Test fun reverseFromLastTabDoesNotReusePreviousForwardGesture() {
-        assertEquals(3, snapTab(3.28f, false, -220f, 4))
-        assertEquals(1, snapTab(1.24f, false, -520f, 2))
-    }
-
-    @Test fun flickUsesReleaseDirectionWithoutSkippingTheNeighbour() {
-        assertEquals(2, snapTab(1.09f, true, 960f, 4))
-        assertEquals(1, snapTab(1.88f, false, -960f, 4))
-        assertEquals(2, snapTab(1.8f, true, 5200f, 4))
-    }
-
-    @Test fun lensDragUsesPhysicalTabWidthRatherThanFullScreen() {
-        assertEquals(5f, barScrollRatio(350f, 70f), .001f)
-        assertEquals(350f, 70f * barScrollRatio(350f, 70f), .001f)
-        assertEquals(1f, barScrollRatio(0f, 70f), .001f)
-    }
-
     @Test fun lensCenterTracksFractionalPositionAndRtl() {
         val ltr = glassLensBounds(350f, 58f, 5, 1.5f, false, 0f, 4f)
         val rtl = glassLensBounds(350f, 58f, 5, 1.5f, true, 0f, 4f)
@@ -65,9 +41,9 @@ class TabPagerTest {
         org.junit.Assert.assertTrue(glassLensBounds(320f, 64f, 4, 0f, false, 1f, 5f).left >= 2.5f)
     }
 
-    @Test fun edgesDoNotWrapOrReachHiddenTabs() {
-        assertEquals(0, snapTab(0f, false, -1200f, 4))
-        assertEquals(2, snapTab(2f, true, 1200f, 2))
-        assertEquals(4, snapTab(4f, true, 1200f, 4))
+    @Test fun echoThreeTargetsIncludeBothEnds() {
+        assertEquals(0, barTapIndex(0f, 300f, 3, false))
+        assertEquals(1, barTapIndex(101f, 300f, 3, false))
+        assertEquals(2, barTapIndex(300f, 300f, 3, false))
     }
 }

@@ -53,137 +53,46 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.airbridge.relay.core.AppGraph
-import com.airbridge.relay.transfer.TransferLink
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.ui.platform.testTag
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 
 enum class Tab(val label: String, val icon: ImageVector) {
     HOME("状态", QNavIcons.Status),
-    TRANSFER("传输", QNavIcons.Transfer),
-    CHANNELS("通道", QNavIcons.Channels),
-    LOGS("日志", QNavIcons.Logs)
+    LOGS("记录", QNavIcons.Logs),
+    SETTINGS("设置", Icons.Outlined.Settings)
 }
-
-private data class TabEntry(val tab: Tab, val label: String = tab.label, val icon: ImageVector = tab.icon)
-
-private fun tabEntries(receiverMode: Boolean): List<TabEntry> =
-    if (receiverMode) {
-        listOf(TabEntry(Tab.HOME, "消息", QNavIcons.Inbox), TabEntry(Tab.TRANSFER), TabEntry(Tab.LOGS))
-    } else Tab.entries.map { TabEntry(it) }
 
 @Composable
-fun MainScreen(
-    focusReceivedId: Long? = null,
-    onFocusConsumed: () -> Unit = {},
-    transferLink: TransferLink? = null,
-    onTransferLinkConsumed: () -> Unit = {}
-) {
-    val revision = AppGraph.settings.revision.collectAsStateWithLifecycle().value
-    val onboardingDone = remember(revision) { AppGraph.settings.onboardingDone }
-
-    // 状态提前声明：从设置里重走引导时，回来要清掉之前的二级页
-    var subpage by rememberSaveable { mutableStateOf("") }
-
-    val guide = if (!onboardingDone) rememberGuideNavigation() else null
-    val receiverMode = remember(revision) { AppGraph.settings.receiverRole }
-    val pages = rememberSaveableStateHolder()
-    val tabs = remember(receiverMode) { tabEntries(receiverMode) }
-    val order = remember(tabs) { tabs.map { it.tab } }
-    val pager = rememberTabPager(order, if (transferLink != null) Tab.TRANSFER else Tab.HOME)
-    LaunchedEffect(onboardingDone, receiverMode) {
-        if (!onboardingDone) {
-            subpage = ""
-            pager.open(Tab.HOME)
-        }
-    }
-    LaunchedEffect(onboardingDone, pager, focusReceivedId) {
-        if (onboardingDone && focusReceivedId != null) {
-            subpage = ""
-            pager.open(Tab.HOME)
-        }
-    }
-    LaunchedEffect(onboardingDone, pager, transferLink) {
-        if (onboardingDone && transferLink != null) {
-            subpage = ""
-            pager.open(Tab.TRANSFER)
-        }
-    }
-    fun goBack() {
-        subpage = if (subpage == "wallpaper") "settings" else ""
-    }
-    BackHandler(enabled = onboardingDone && subpage.isNotEmpty(), onBack = ::goBack)
-
-    QWallpaperHost {
-    GlassScaffold { inset ->
-        // 角色变化时分页与导航手势节点一起重建；窗体壁纸仍由外层共享。
-        key(guide ?: pager) {
-        SignalStage(
-            pager = pager.takeIf { onboardingDone && subpage.isEmpty() },
-            modifier = Modifier.padding(inset).consumeWindowInsets(inset),
-            header = {
-                when {
-                    guide != null -> GuideHeader(guide)
-                    subpage.isNotEmpty() -> SubpageHeader(when (subpage) { "forward" -> "呼叫转移"; "wallpaper" -> "背景"; else -> "设置" }, ::goBack)
-                    else -> AppHeader(if (receiverMode) "接收端" else "发送端") { subpage = "settings" }
-                }
-            },
-            footer = {
-                if (onboardingDone && subpage.isEmpty() && !LocalKeyboardVisible.current) {
-                    TabBar(pager, tabs)
-                }
-            }
-        ) {
-            if (guide != null) {
-                GuideScreen(guide, onFinish = { AppGraph.settings.setOnboardingDone(true) })
-            } else {
-                Box(Modifier.fillMaxSize()) {
-                    AnimatedContent(
-                        targetState = subpage,
-                        modifier = Modifier.fillMaxSize(),
-                        transitionSpec = {
-                            val dx = if (targetState.isEmpty()) -1 else 1
-                            (slideInHorizontally(tween(280)) { dx * it / 10 } + fadeIn(tween(210, 45))) togetherWith
-                                (fadeOut(tween(105)) + slideOutHorizontally(tween(185)) { -dx * it / 16 })
-                        },
-                        label = "subpage"
-                    ) { page ->
-                        when (page) {
-                            "settings" -> SettingsScreen(revision, onOpenWallpaper = { subpage = "wallpaper" })
-                            "wallpaper" -> QWallpaperScreen()
-                            "forward" -> CallForwardScreen(revision)
-                            else -> TabPages(pager, pages) { current ->
-                                when (current) {
-                                    Tab.HOME -> if (receiverMode) {
-                                        ReceiverScreen(
-                                            revision = revision,
-                                            active = pager.settled == Tab.HOME && !pager.state.isScrollInProgress && subpage.isEmpty(),
-                                            focusReceivedId = focusReceivedId.takeIf { pager.selected == Tab.HOME },
-                                            onFocusConsumed = onFocusConsumed
-                                        )
-                                    } else {
-                                        HomeScreen(revision, onNavigate = pager::select,
-                                            onOpenCallForward = { subpage = "forward" })
-                                    }
-                                    Tab.TRANSFER -> TransferScreen(
-                                        transferLink = transferLink.takeIf { pager.selected == Tab.TRANSFER },
-                                        onTransferLinkConsumed = onTransferLinkConsumed
-                                    )
-                                    Tab.CHANNELS -> ChannelsScreen(revision)
-                                    Tab.LOGS -> LogsScreen(
-                                        revision = revision,
-                                        onOpenChannels = { pager.select(if (receiverMode) Tab.HOME else Tab.CHANNELS) }
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
+fun MainScreen() {
+    val settings = AppGraph.settings
+    val revision by settings.revision.collectAsStateWithLifecycle()
+    val initial = remember { if (settings.barkReady) Tab.HOME else Tab.SETTINGS }
+    val pager = rememberTabPager(Tab.entries, initial)
+    val saved = rememberSaveableStateHolder()
+    val draft = remember { BarkDraft(settings.channel("bark")) }
+    BackHandler(pager.settled != Tab.HOME) { pager.select(Tab.HOME) }
+    Box(Modifier.fillMaxSize().background(pageColor()).statusBarsPadding().imePadding(),
+        contentAlignment = Alignment.BottomCenter) {
+        TabPages(pager, saved) { tab ->
+            when (tab) {
+                Tab.HOME -> HomeScreen(revision, pager::select)
+                Tab.LOGS -> LogsScreen(revision)
+                Tab.SETTINGS -> SettingsScreen(revision, draft) { pager.select(Tab.HOME) }
             }
         }
+        if (keyboardInset() == 0) {
+            Box(Modifier.fillMaxWidth().background(Brush.verticalGradient(
+                listOf(Color.Transparent, pageColor().copy(alpha = .88f), pageColor()))),
+                contentAlignment = Alignment.Center) {
+                TabBar(pager, Tab.entries)
+            }
         }
-    }
     }
 }
 
-// 镜片与分页共用连续位置；静置形状是细长的独立玻璃胶囊。
 internal fun glassLensBounds(width: Float, height: Float, count: Int, position: Float,
                              rtl: Boolean, pull: Float, inset: Float): Rect {
     if (count <= 0 || width <= inset * 2 || height <= inset * 2) return Rect.Zero
@@ -202,7 +111,7 @@ internal fun glassLensBounds(width: Float, height: Float, count: Int, position: 
 }
 
 @Composable
-private fun TabBar(pager: TabPager<Tab>, entries: List<TabEntry>) {
+private fun TabBar(pager: TabPager<Tab>, entries: List<Tab>) {
     val dark = isAppDark()
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val shape = RoundedCornerShape(36.dp)
@@ -221,33 +130,35 @@ private fun TabBar(pager: TabPager<Tab>, entries: List<TabEntry>) {
             jelly.animateTo(0f, spring(dampingRatio = .56f, stiffness = 480f))
         }
     }
-    val moving = pager.state.isScrollInProgress
+    var drag by remember { mutableStateOf<Float?>(null) }
+    val moving = drag != null || pager.state.isScrollInProgress
     val pull = animateFloatAsState(
         if (moving) 1f else if (pressed) -.56f else 0f,
         spring(dampingRatio = .58f, stiffness = 430f), label = "glassPull"
     )
-    var barWidth by remember { mutableIntStateOf(0) }
-    var barHeight by remember { mutableIntStateOf(0) }
+    var glide by remember { mutableStateOf<Animatable<Float, androidx.compose.animation.core.AnimationVector1D>?>(null) }
+    val scope = rememberCoroutineScope()
+    val position = drag ?: glide?.value ?: pager.position
     val lensInset = with(LocalDensity.current) { 5.dp.toPx() }
     fun select(index: Int) {
         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         clickPulse++
-        pager.select(entries[index].tab)
+        val lens = Animatable(position)
+        glide = lens
+        scope.launch {
+            lens.animateTo(index.toFloat(), spring(dampingRatio = .68f, stiffness = 515f))
+            if (glide === lens) glide = null
+        }
+        pager.select(entries[index])
     }
-    Box(Modifier.fillMaxWidth().navigationBarsPadding()
+    Box(Modifier.widthIn(max = 440.dp).fillMaxWidth().navigationBarsPadding()
         .padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 9.dp)
         .height(64.dp)
         .shadow(if (dark) 4.dp else 5.dp, shape, ambientColor = Color(0x241E2632), spotColor = Color(0x3027303A))
-        .clip(shape).onSizeChanged { barWidth = it.width; barHeight = it.height }
-        .lensTap(entries.size, onPress = { pressed = it }, onTap = ::select)
-        .lensSwipe(pager, barWidth.toFloat() / entries.size)
+        .clip(shape).testTag("echo-tabs")
+        .lensGesture(entries.size, { pressed = it }, { drag = it }, ::select)
         .border(.8.dp, edge, shape)) {
-        QNavBackdrop(Modifier.matchParentSize())
         Box(Modifier.matchParentSize().background(material))
-        QNavLensBackdrop(Modifier.matchParentSize()) {
-            glassLensBounds(barWidth.toFloat(), barHeight.toFloat(), entries.size, pager.position, rtl,
-                pull.value + jelly.value, lensInset)
-        }
         Canvas(Modifier.matchParentSize()) {
             drawRoundRect(
                 brush = Brush.verticalGradient(
@@ -256,42 +167,40 @@ private fun TabBar(pager: TabPager<Tab>, entries: List<TabEntry>) {
                     1f to Color.Black.copy(alpha = if (dark) .06f else .025f)),
                 cornerRadius = CornerRadius(size.height / 2)
             )
-            val lens = glassLensBounds(size.width, size.height, entries.size, pager.position, rtl,
+            val lens = glassLensBounds(size.width, size.height, entries.size, position, rtl,
                 pull.value + jelly.value, lensInset)
             if (lens.width <= 0f || lens.height <= 0f) return@Canvas
             val top = Offset(lens.left, lens.top)
             val dimensions = Size(lens.width, lens.height)
-            val radius = CornerRadius(minOf(lens.width, lens.height) / 2)
-            drawRoundRect(Color.Black.copy(alpha = if (dark) .12f else .04f),
-                topLeft = top + Offset(0f, 1.dp.toPx()), size = dimensions, cornerRadius = radius)
-            // 透镜本体不填强调色，选中色仅用于图标、文本，背景由共享缓存透出。
-            drawRoundRect(
+            drawOval(Color.Black.copy(alpha = if (dark) .12f else .04f),
+                topLeft = top + Offset(0f, 1.dp.toPx()), size = dimensions)
+            drawOval(
                 brush = Brush.verticalGradient(
                     0f to Color.White.copy(alpha = if (dark) .15f else .32f),
                     .52f to Color.White.copy(alpha = if (dark) .06f else .12f),
                     1f to Color.White.copy(alpha = if (dark) .07f else .08f),
                     startY = lens.top, endY = lens.bottom),
-                topLeft = top, size = dimensions, cornerRadius = radius
+                topLeft = top, size = dimensions
             )
-            drawRoundRect(
+            drawOval(
                 brush = Brush.linearGradient(
                     listOf(Color.White.copy(alpha = if (dark) .40f else .80f),
                         Color.White.copy(alpha = if (dark) .08f else .14f),
                         Color.Black.copy(alpha = if (dark) .13f else .07f),
                         Color.White.copy(alpha = if (dark) .23f else .42f)),
                     start = Offset(lens.left, lens.top), end = Offset(lens.right, lens.bottom)),
-                topLeft = top, size = dimensions, cornerRadius = radius,
+                topLeft = top, size = dimensions,
                 style = Stroke(.9.dp.toPx())
             )
         }
         Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
             entries.forEachIndexed { index, entry ->
-                val proximity = (1f - abs(pager.position - index)).coerceIn(0f, 1f)
+                val proximity = (1f - abs(position - index)).coerceIn(0f, 1f)
                 val tone = lerp(ink, activeInk, proximity)
                 Column(
                     Modifier.weight(1f).fillMaxHeight()
                         .semantics {
-                            selected = entry.tab == pager.selected
+                            selected = entry == pager.selected
                             role = Role.Tab
                             onClick { select(index); true }
                         },

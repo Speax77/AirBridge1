@@ -7,16 +7,17 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
+@androidx.room.Entity(tableName = "daily_totals")
+data class DailyTotal(@androidx.room.PrimaryKey val day: String, val sent: Int)
+
 @Database(
-    entities = [MessageEntity::class, ReceivedEntity::class],
-    version = 3,
+    entities = [MessageEntity::class, ReceivedEntity::class, DailyTotal::class],
+    version = 4,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
 
     abstract fun messageDao(): MessageDao
-
-    abstract fun receivedDao(): ReceivedDao
 
     companion object {
         /** v2：接收端新增 received 表。老版本升级不丢发送记录。 */
@@ -51,6 +52,16 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        internal val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE daily_totals (day TEXT NOT NULL PRIMARY KEY, sent INTEGER NOT NULL)")
+                db.execSQL(
+                    "INSERT INTO daily_totals SELECT date('now','localtime'), COUNT(*) FROM messages " +
+                        "WHERE status = 'SENT' AND type != 'test' AND date(sentAt/1000,'unixepoch','localtime') = date('now','localtime')"
+                )
+            }
+        }
+
         @Volatile
         private var instance: AppDatabase? = null
 
@@ -60,7 +71,7 @@ abstract class AppDatabase : RoomDatabase() {
                 AppDatabase::class.java,
                 "airbridge.db"
             )
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                 .build()
                 .also { instance = it }
         }

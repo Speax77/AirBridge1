@@ -1,6 +1,6 @@
 package com.airbridge.relay.send
 
-import android.content.Context
+import com.airbridge.relay.data.ChannelSecretStore
 import android.util.Base64
 import com.airbridge.relay.core.EventType
 import com.airbridge.relay.core.RelayEvent
@@ -15,72 +15,21 @@ import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
 
 /** Bark：iPhone 上的推送 App，验证码会自动复制到剪贴板。 */
-class BarkSender : Sender {
-
-    override val id = "bark"
-    override val displayName = "Bark"
-    override val description = "iPhone 推送，验证码自动进剪贴板"
-
-    override fun params() = listOf(
-        ParamSpec("device_key", "Device Key", "Bark 首页的密钥；可粘贴「地址和密钥」或整条推送地址", secret = true),
-        ParamSpec("server", "服务器地址", "默认 https://api.day.app，可填自建地址", required = false),
-        ParamSpec(
-            "isArchive",
-            "保存到 Bark 历史记录",
-            "关闭后通知不进入 Bark 历史记录，验证码等敏感消息更干净",
-            required = false,
-            kind = ParamKind.SWITCH,
-            defaultValue = "1"
-        ),
-        ParamSpec(
-            "ttl",
-            "自动过期时间",
-            "单位秒，例如 300 表示 5 分钟后自动移除",
-            required = false,
-            input = ParamInput.NUMBER
-        )
-    )
-
-    override fun isEncrypted(config: ChannelConfig): Boolean =
-        config.params["encrypt_key"].orEmpty().isNotBlank()
-
-    override fun guide() = listOf(
-        GuideStep("在 iPhone 上打开 App Store，搜索「Bark」并安装（免费）。"),
-        GuideStep("打开 Bark，点首页「复制」旁边的菜单，选「复制密钥」或「复制地址和密钥」。"),
-        GuideStep("粘贴到下面的 Device Key，点「保存并测试」，iPhone 应该立刻收到。"),
-        GuideStep(
-            "想自己搭推送服务器的话，把 bark-server 的 https 地址填到「服务器地址」。",
-            "Bark 的 GitHub",
-            "https://github.com/Finb/Bark"
-        ),
-        GuideStep("想加密发送：在 Bark App 首页点开「推送加密」，算法选 AES256、模式选 GCM，KEY 填 32 位字符并与下面的加密密钥一致，IV 保持自动生成即可。")
-    )
-
-    override fun tip() = "验证码会自动复制到剪贴板，不用额外设置。" +
-        "粘贴整条推送地址、Bark 首页的「地址和密钥」或示例命令都可以，App 会自动取出其中的 Key。" +
-        "填了加密密钥后只发送密文，Bark 服务器看不到内容；关闭历史记录或设置过期时间后，验证码不会长期留在 Bark 历史里。"
-
-    override fun normalize(paramKey: String, value: String): String = when (paramKey) {
-        "device_key" -> extractKey(value)
-        "server" -> normalizeServer(value)
-        else -> value.trim()
-    }
-
-    override suspend fun send(context: Context, event: RelayEvent, config: ChannelConfig): SendResult {
+class BarkSender {
+    suspend fun send(event: RelayEvent, config: ChannelConfig): SendResult {
         val key = extractKey(config.params["device_key"].orEmpty())
         if (key.isBlank()) return SendResult.Err("Device Key 不能为空：在 Bark 首页复制「密钥」后粘贴")
         val base = normalizeServer(config.params["server"].orEmpty())
         val title = safeTitle(event.title)
-        val body = withImageMarker(safeBody(event.body), event.liveImage() != null)
+        val body = safeBody(event.body)
         val urgent = event.code != null || event.type == EventType.CALL || event.type == EventType.MISSED_CALL
 
         val encryptRaw = config.params["encrypt_key"].orEmpty().trim()
-        val encryptBytes = encryptRaw.toByteArray(Charsets.UTF_8)
-        if (encryptRaw.isNotEmpty() && encryptBytes.size !in intArrayOf(16, 24, 32)) {
+        if (encryptRaw == ChannelSecretStore.UNAVAILABLE || (encryptRaw.isNotEmpty() && !ContentCipher.validBarkKey(encryptRaw))) {
             return SendResult.Err("加密密钥需要 16、24 或 32 个 UTF-8 字节；安全存储失效时请重新填写")
         }
         val encrypted = encryptRaw.isNotEmpty()
-        if (encrypted && base.toHttpUrlOrNull()?.isHttps != true) return SendResult.Err("加密 Bark 通道要求 HTTPS")
+        if (base.toHttpUrlOrNull()?.isHttps != true) return SendResult.Err("Bark 通道要求 HTTPS")
         val archive = config.params["isArchive"].orEmpty().trim() != "0"
         val ttlRaw = config.params["ttl"].orEmpty().trim()
         val ttlSeconds = ttlRaw.toLongOrNull()
@@ -114,7 +63,7 @@ class BarkSender : Sender {
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
             cipher.init(
                 Cipher.ENCRYPT_MODE,
-                SecretKeySpec(encryptBytes, "AES"),
+                SecretKeySpec(encryptRaw.toByteArray(Charsets.UTF_8), "AES"),
                 GCMParameterSpec(GCM_TAG_BITS, iv.toByteArray(Charsets.UTF_8))
             )
             val ciphertext = cipher.doFinal(obj.toString().toByteArray(Charsets.UTF_8))
@@ -308,7 +257,7 @@ class BarkSender : Sender {
         private fun safeTitle(raw: String): String {
             val text = raw.trim()
             return if (text.isEmpty() || text.equals("title", ignoreCase = true) || text.equals("body", ignoreCase = true)) {
-                "Q"
+                "Echo"
             } else {
                 text
             }

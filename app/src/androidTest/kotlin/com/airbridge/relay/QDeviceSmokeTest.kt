@@ -38,50 +38,43 @@ class QDeviceSmokeTest {
 
     @Before fun setup() {
         compose.runOnIdle {
-            check(AppGraph.settings.channels.isEmpty() && !AppGraph.settings.receiver.enabled) {
-                "Run device smoke tests on a clean test installation only"
-            }
             val settings = AppGraph.settings
+            check(settings.channels.isEmpty() || settings.channel("bark").params["device_key"] == "local-test")
             settings.setListening(false)
             RelayService.stop(compose.activity)
-            settings.setReceiverRole(false)
             settings.updateThemeMode(ThemeMode.LIGHT)
-            settings.setOnboardingDone(true)
         }
+        compose.waitForIdle()
+        tab("状态").performTouchInput { click(center) }
         compose.waitForIdle()
     }
 
     @After fun cleanup() {
         compose.mainClock.autoAdvance = true
         compose.runOnIdle {
-            val settings = AppGraph.settings
-            if (settings.channels.isEmpty() && !settings.receiver.enabled) {
-                settings.setListening(false)
-                RelayService.stop(compose.activity)
-                settings.setReceiverRole(false)
-                settings.updateThemeMode(ThemeMode.LIGHT)
-                settings.setOnboardingDone(true)
-            }
+            AppGraph.settings.setListening(false)
+            RelayService.stop(compose.activity)
+            AppGraph.settings.updateThemeMode(ThemeMode.LIGHT)
         }
     }
 
     @Test fun rapidTouchTapsInterruptThePreviousAnimation() {
-        compose.onAllNodes(tabRole, useUnmergedTree = true).assertCountEquals(4)
+        compose.onAllNodes(tabRole, useUnmergedTree = true).assertCountEquals(3)
         tab("状态").assertIsSelected()
         compose.mainClock.autoAdvance = false
         repeat(4) {
-            for (label in listOf("日志", "传输", "通道", "状态")) {
+            for (label in listOf("记录", "设置", "状态")) {
                 tab(label).performTouchInput { click(center) }
                 compose.mainClock.advanceTimeBy(32)
             }
         }
-        tab("日志").performTouchInput { click(center) }
+        tab("记录").performTouchInput { click(center) }
         compose.mainClock.autoAdvance = true
         compose.waitForIdle()
-        tab("日志").assertIsSelected()
-        tab("日志").performTouchInput { click(center) }
+        tab("记录").assertIsSelected()
+        tab("记录").performTouchInput { click(center) }
         compose.waitForIdle()
-        tab("日志").assertIsSelected()
+        tab("记录").assertIsSelected()
         tab("状态").performTouchInput { click(center) }
         compose.waitForIdle()
         tab("状态").assertIsSelected()
@@ -89,72 +82,37 @@ class QDeviceSmokeTest {
 
     @Test fun dragTracksToBothEndsAndWorksAfterDarkModeChange() {
         val start = tab("状态").fetchSemanticsNode().boundsInRoot.center
-        val end = tab("日志").fetchSemanticsNode().boundsInRoot.center
+        val end = tab("记录").fetchSemanticsNode().boundsInRoot.center
         compose.onRoot().performTouchInput { swipe(start, end, durationMillis = 480) }
         compose.waitForIdle()
-        tab("日志").assertIsSelected()
+        tab("记录").assertIsSelected()
         compose.runOnIdle { AppGraph.settings.updateThemeMode(ThemeMode.DARK) }
         compose.waitForIdle()
-        tab("日志").assertIsSelected()
+        tab("记录").assertIsSelected()
         compose.onRoot().performTouchInput { swipe(end, start, durationMillis = 480) }
         compose.waitForIdle()
         tab("状态").assertIsSelected()
     }
 
-    @Test fun receiverRoleHasThreeTabsAndNoRulesPage() {
-        tab("日志").performTouchInput { click(center) }
+    @Test fun draggingOnlyPreviewsUntilRelease() {
+        val start = tab("状态").fetchSemanticsNode().boundsInRoot.center
+        val end = tab("设置").fetchSemanticsNode().boundsInRoot.center
+        compose.onRoot().performTouchInput {
+            down(start)
+            moveTo(end, 300)
+        }
         compose.waitForIdle()
-        tab("日志").assertIsSelected()
-        compose.runOnIdle { AppGraph.settings.setReceiverRole(true) }
-        compose.waitForIdle()
-        compose.onAllNodes(tabRole, useUnmergedTree = true).assertCountEquals(3)
-        tab("消息").assertIsSelected()
-        tab("日志").performTouchInput { click(center) }
-        compose.waitForIdle()
-        tab("日志").assertIsSelected()
-        tab("消息").performTouchInput { click(center) }
-        compose.waitForIdle()
-        tab("消息").assertIsSelected()
-        tab("日志").performTouchInput { click(center) }
-        compose.waitForIdle()
-        compose.runOnIdle { AppGraph.settings.setReceiverRole(false) }
-        compose.waitForIdle()
-        compose.onAllNodes(tabRole, useUnmergedTree = true).assertCountEquals(4)
         tab("状态").assertIsSelected()
-    }
-
-    @Test fun guideSkipAndNextAdvanceWithoutRepeatedTaps() {
-        compose.runOnIdle {
-            AppGraph.settings.setReceiverRole(true)
-            AppGraph.settings.setOnboardingDone(false)
-        }
-        compose.onNodeWithText("发送端").performTouchInput { click(center) }
+        compose.onRoot().performTouchInput { up() }
         compose.waitForIdle()
-        compose.onNodeWithText("iPhone").performTouchInput { click(center) }
-        compose.onNodeWithText("开始设置").performTouchInput { click(center) }
-        compose.waitUntil(timeoutMillis = 10_000) {
-            compose.onAllNodesWithText("基础权限").fetchSemanticsNodes().isNotEmpty()
-        }
-        for ((current, next) in listOf(
-            "基础权限" to "通知使用权",
-            "通知使用权" to "后台放行",
-            "后台放行" to "推送通道",
-            "推送通道" to "呼叫转移",
-            "呼叫转移" to "完成"
-        )) {
-            compose.onNodeWithText(current).assertIsDisplayed()
-            val skip = compose.onAllNodesWithText("跳过，稍后再说").fetchSemanticsNodes().isNotEmpty()
-            compose.onNodeWithText(if (skip) "跳过，稍后再说" else "下一步")
-                .performTouchInput { click(center) }
-            compose.onNodeWithText(next).assertIsDisplayed()
-        }
-        compose.onNodeWithText("进入应用").performTouchInput { click(center) }
-        tab("状态").assertIsSelected()
-        assertTrue(AppGraph.settings.onboardingDone)
+        tab("设置").assertIsSelected()
+        compose.onNodeWithText("Bark").assertIsDisplayed()
     }
 
     @Test fun foregroundServiceSurvivesActivityStopAndResume() {
         compose.runOnIdle {
+            AppGraph.settings.updateChannel(com.airbridge.relay.data.ChannelConfig("bark", true,
+                mapOf("device_key" to "local-test", "server" to "https://localhost")))
             AppGraph.settings.setListening(true)
             RelayService.ensureRunning(compose.activity)
         }

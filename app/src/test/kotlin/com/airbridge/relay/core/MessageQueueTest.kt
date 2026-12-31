@@ -14,17 +14,16 @@ class MessageQueueTest {
         assertTrue(ForwardingPreferences(paused = true).accepts(sms))
         assertFalse(ForwardingPreferences(paused = true, smsEnabled = false).accepts(sms))
         assertFalse(ForwardingPreferences(paused = true).accepts(test))
-        assertFalse(MessageQueue.canSend(sms.toEntity(), null, true, true, false))
+        assertFalse(MessageQueue.canSend(sms.toEntity(), null, true, true))
     }
 
-    @Test fun senderDisabledOnlyAllowsExplicitTestAndReceiverNeverSends() {
+    @Test fun senderDisabledOnlyAllowsExplicitTest() {
         val testRow = test.toEntity().copy(id = 9)
         val smsRow = sms.toEntity().copy(id = 10)
-        assertTrue(MessageQueue.canSend(smsRow, null, true, false, false))
-        assertFalse(MessageQueue.canSend(smsRow, 10, false, false, false))
-        assertFalse(MessageQueue.canSend(testRow, null, false, false, false))
-        assertTrue(MessageQueue.canSend(testRow, 9, false, false, false))
-        assertFalse(MessageQueue.canSend(testRow, 9, false, true, false))
-        assertFalse(MessageQueue.canSend(testRow, 9, true, false, true))
+        assertTrue(MessageQueue.canSend(smsRow, null, true, false))
+        assertFalse(MessageQueue.canSend(smsRow, 10, false, false))
+        assertFalse(MessageQueue.canSend(testRow, null, false, false))
+        assertTrue(MessageQueue.canSend(testRow, 9, false, false))
+        assertFalse(MessageQueue.canSend(testRow, 9, false, true))
     }
 }

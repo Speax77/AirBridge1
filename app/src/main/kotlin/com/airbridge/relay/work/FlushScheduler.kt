@@ -25,7 +25,7 @@ object FlushScheduler {
     /** 每条消息入队后都挂一个一次性任务，进程内立即发送失败时由它补发。 */
     fun backup(context: Context) {
         val settings = AppGraph.settings
-        if (!settings.listening || settings.receiverRole || settings.forwarding.paused) return
+        if (!settings.listening || settings.forwarding.paused) return
         val request = OneTimeWorkRequestBuilder<SendWorker>()
             .setConstraints(networkConstraint)
             .setInitialDelay(30, TimeUnit.SECONDS)
@@ -35,7 +35,7 @@ object FlushScheduler {
             .enqueueUniqueWork(UNIQUE_ONCE, ExistingWorkPolicy.KEEP, request)
     }
 
-    /** 周期兜底：补发积压消息 + 按时间表开关呼叫转移。 */
+    /** 周期兜底：补发积压消息。 */
     fun periodic(context: Context) {
         val settings = AppGraph.settings
         if (!settings.listening) {
@@ -48,13 +48,7 @@ object FlushScheduler {
             .build()
         manager.enqueueUniquePeriodicWork(UNIQUE_PERIODIC, ExistingPeriodicWorkPolicy.KEEP, flush)
 
-        if (settings.receiverRole || !settings.callForward.scheduleEnabled ||
-            !com.airbridge.relay.telephony.CallForwardingManager.supportsUssd) {
-            manager.cancelUniqueWork(UNIQUE_CALL_FORWARD)
-            return
-        }
-        val forward = PeriodicWorkRequestBuilder<CallForwardWorker>(15, TimeUnit.MINUTES).build()
-        manager.enqueueUniquePeriodicWork(UNIQUE_CALL_FORWARD, ExistingPeriodicWorkPolicy.KEEP, forward)
+        manager.cancelUniqueWork(UNIQUE_CALL_FORWARD)
     }
 
     fun cancel(context: Context) {

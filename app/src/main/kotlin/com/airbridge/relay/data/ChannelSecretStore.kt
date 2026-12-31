@@ -18,8 +18,7 @@ internal object ChannelSecretStore {
 
     fun isProtected(value: String) = value.startsWith(PREFIX)
     fun contentKeyName(id: String): String? = when (id) {
-        "bark", "ntfy", "webhook" -> "encrypt_key"
-        "desktop" -> "key"
+        "bark" -> "encrypt_key"
         else -> null
     }
 

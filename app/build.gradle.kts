@@ -56,19 +56,6 @@ android {
         compose = true
         buildConfig = true
     }
-    packaging {
-        resources {
-            // android-mail 与 android-activation 里有同名文件
-            excludes += setOf(
-                "META-INF/NOTICE.md",
-                "META-INF/NOTICE",
-                "META-INF/LICENSE",
-                "META-INF/LICENSE.md",
-                "META-INF/DEPENDENCIES",
-                "META-INF/INDEX.LIST"
-            )
-        }
-    }
 }
 
 ksp {
@@ -103,12 +90,5 @@ dependencies {
 
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.okhttp)
-    implementation(libs.android.mail)
-    implementation(libs.android.activation)
 
-    implementation(libs.androidx.camera.core)
-    implementation(libs.androidx.camera.camera2)
-    implementation(libs.androidx.camera.lifecycle)
-    implementation(libs.androidx.camera.view)
-    implementation(libs.zxing.core)
 }

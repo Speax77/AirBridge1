@@ -27,7 +27,6 @@ import com.airbridge.relay.collect.CallCollector
 import com.airbridge.relay.core.AppGraph
 import com.airbridge.relay.core.MessageQueue
 import com.airbridge.relay.data.AppDatabase
-import com.airbridge.relay.receive.NtfyReceiver
 import com.airbridge.relay.work.FlushScheduler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -80,7 +79,7 @@ class RelayService : Service() {
         watchNetwork()
         scope.launch {
             for (ignored in flushRequests) {
-                if (AppGraph.settings.listening && !AppGraph.settings.receiverRole &&
+                if (AppGraph.settings.listening &&
                     !AppGraph.settings.forwarding.paused &&
                     AppDatabase.get(this@RelayService).messageDao().pendingCountNow() > 0) {
                     if (!MessageQueue.flush(this@RelayService)) FlushScheduler.backup(this@RelayService)
@@ -96,15 +95,9 @@ class RelayService : Service() {
             }
         }
         scope.launch {
-            NtfyReceiver.state.collect {
-                if (AppGraph.settings.receiverRole) updateNotification()
-            }
-        }
-        scope.launch {
             val settings = AppGraph.settings
             settings.revision.map {
-                listOf(settings.listening, settings.receiverRole, settings.forwarding.paused,
-                    settings.forwarding.callEnabled, settings.receiver, settings.channels, settings.callForward.scheduleEnabled)
+                listOf(settings.listening, settings.forwarding.paused, settings.forwarding.callEnabled, settings.channels)
             }.distinctUntilChanged().collect {
                 if (!settings.listening) {
                     FlushScheduler.cancel(this@RelayService)
@@ -140,7 +133,6 @@ class RelayService : Service() {
         }
         networkCallback = null
         CallCollector.stop()
-        NtfyReceiver.stop()
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         super.onDestroy()
         // 交给 START_STICKY、开机广播及 WorkManager；主动退出时不从 onDestroy 强行拉起。
@@ -169,14 +161,10 @@ class RelayService : Service() {
 
     private fun applyMode() {
         val settings = AppGraph.settings
-        if (settings.receiverRole) {
-            CallCollector.stop()
-            if (settings.listening && settings.receiver.enabled) NtfyReceiver.apply(this) else NtfyReceiver.stop()
+        if (settings.listening && settings.forwarding.callEnabled) {
+            CallCollector.start(this)
         } else {
-            NtfyReceiver.stop()
-            if (settings.listening && settings.forwarding.callEnabled) {
-                CallCollector.start(this)
-            } else CallCollector.stop()
+            CallCollector.stop()
         }
     }
 
@@ -200,18 +188,7 @@ class RelayService : Service() {
             Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        val text = if (AppGraph.settings.receiverRole) {
-            if (!AppGraph.settings.receiver.enabled) {
-                getString(R.string.status_text_receive_off)
-            } else when (NtfyReceiver.state.value) {
-                is NtfyReceiver.State.Connected -> getString(R.string.status_text_receiving)
-                is NtfyReceiver.State.Unconfigured ->
-                    getString(R.string.status_text_receive_unconfigured)
-                is NtfyReceiver.State.Connecting ->
-                    getString(R.string.status_text_receive_connecting)
-                else -> getString(R.string.status_text_receive_offline)
-            }
-        } else if (AppGraph.settings.forwarding.paused) {
+        val text = if (AppGraph.settings.forwarding.paused) {
             "转发已暂停"
         } else if (pendingCount > 0) {
             getString(R.string.status_text_pending, pendingCount)

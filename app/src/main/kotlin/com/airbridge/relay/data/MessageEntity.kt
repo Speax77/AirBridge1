@@ -4,7 +4,6 @@ import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
-import com.airbridge.relay.core.EventImage
 import com.airbridge.relay.core.EventType
 import com.airbridge.relay.core.RelayEvent
 
@@ -49,13 +48,7 @@ fun RelayEvent.toEntity(): MessageEntity = MessageEntity(
     body = body,
     code = code,
     simSlot = simSlot,
-    createdAt = timestamp,
-    imagePath = image?.path,
-    imageMime = image?.mime,
-    imageWidth = image?.width ?: 0,
-    imageHeight = image?.height ?: 0,
-    imageAnimated = image?.animated == true,
-    imageName = image?.name
+    createdAt = timestamp
 )
 
 fun MessageEntity.toEvent(): RelayEvent = RelayEvent(
@@ -65,15 +58,5 @@ fun MessageEntity.toEvent(): RelayEvent = RelayEvent(
     body = body,
     code = code,
     simSlot = simSlot,
-    timestamp = createdAt,
-    image = imagePath?.takeIf { it.isNotBlank() }?.let { path ->
-        EventImage(
-            path = path,
-            mime = imageMime ?: "image/jpeg",
-            width = imageWidth,
-            height = imageHeight,
-            animated = imageAnimated,
-            name = imageName ?: "image"
-        )
-    }
+    timestamp = createdAt
 )
