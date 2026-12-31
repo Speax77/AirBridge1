@@ -13,7 +13,8 @@ import java.time.LocalDate
 class HistoryTest {
     @Test fun trimKeepsNewestFinishedAndEveryPendingMessage() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build().use { db ->
+        val db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
+        try {
             val dao = db.messageDao()
             val today = LocalDate.now().toString()
             val sample = MessageEntity(type = "sms", source = "test", title = "test", body = "",
@@ -30,12 +31,15 @@ class HistoryTest {
             dao.clearFinished()
             assertEquals(1, dao.pendingCountNow())
             assertEquals(2, dao.sentToday(today).first())
+        } finally {
+            db.close()
         }
     }
 
     @Test fun upgradeSeedsCountBeforeDeletingRecords() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build().use { db ->
+        val db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
+        try {
             val dao = db.messageDao()
             val sample = MessageEntity(type = "sms", source = "test", title = "test", body = "",
                 code = null, simSlot = -1, createdAt = 1L, status = "SENT", sentAt = System.currentTimeMillis())
@@ -46,6 +50,8 @@ class HistoryTest {
             AppDatabase.MIGRATION_3_4.migrate(sql)
             dao.trimHistory(0)
             assertEquals(1, dao.sentToday(LocalDate.now().toString()).first())
+        } finally {
+            db.close()
         }
     }
 }
