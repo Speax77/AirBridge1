@@ -139,7 +139,7 @@ class RelayService : Service() {
             runCatching { getSystemService<ConnectivityManager>()?.unregisterNetworkCallback(callback) }
         }
         networkCallback = null
-        CallCollector.stop(this)
+        CallCollector.stop()
         NtfyReceiver.stop()
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         super.onDestroy()
@@ -170,13 +170,13 @@ class RelayService : Service() {
     private fun applyMode() {
         val settings = AppGraph.settings
         if (settings.receiverRole) {
-            CallCollector.stop(this)
+            CallCollector.stop()
             if (settings.listening && settings.receiver.enabled) NtfyReceiver.apply(this) else NtfyReceiver.stop()
         } else {
             NtfyReceiver.stop()
             if (settings.listening && settings.forwarding.callEnabled) {
                 CallCollector.start(this)
-            } else CallCollector.stop(this)
+            } else CallCollector.stop()
         }
     }
 

@@ -1,134 +1,103 @@
 package com.airbridge.relay.collect
 
+import android.Manifest
 import android.content.Context
-import android.provider.CallLog
+import android.content.pm.PackageManager
+import android.os.Build
 import android.telephony.PhoneStateListener
+import android.telephony.SubscriptionManager
 import android.telephony.TelephonyManager
+import androidx.core.content.ContextCompat
 import androidx.core.content.getSystemService
 import com.airbridge.relay.core.AppGraph
-import com.airbridge.relay.core.EventType
 import com.airbridge.relay.core.Relay
-import com.airbridge.relay.core.RelayEvent
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-/**
- * 监听来电状态。
- * 号码需要 READ_CALL_LOG；拿不到号码时由 [NotificationCollector] 读拨号盘通知兜底。
- * 来电通知会附带号码归属地、来电时间，未接来电在挂机后再查通话记录补全响铃时长等详情。
- */
 @Suppress("DEPRECATION")
 object CallCollector {
+    private val listeners = mutableMapOf<Int, Pair<TelephonyManager, PhoneStateListener>>()
+    @Volatile private var hint: Hint? = null
+    private data class Hint(val digits: String, val label: String, val time: Long)
+    private val usedLogs = LinkedHashSet<Long>()
 
-    /** 挂机后等系统把通话记录写进 CallLog 再查，避免拿到上一次通话。 */
-    private const val CALL_LOG_DELAY_MILLIS = 900L
+    // A dialer notification can enrich an event, but must never generate another push.
+    fun noteLabel(text: String, time: Long) {
+        val label = systemCallerLabel(text) ?: return
+        val number = Regex("""(?:\+?\d[\d ()-]{4,}\d)""").find(text)?.value ?: return
+        hint = Hint(callerDigits(number), label, time)
+    }
 
-    @Volatile
-    private var lastRingingAt = 0L
+    private fun labelFor(call: IncomingCall): String? = hint?.takeIf {
+        it.digits == callerDigits(call.number) && it.time in (call.started - 1500)..(call.started + 5000)
+    }?.label
 
-    private var lastState = TelephonyManager.CALL_STATE_IDLE
-    private var ringing = false
-    private var ringingNumber: String? = null
-    private var ringingStartedAt = 0L
-    private var answered = false
-    private var listener: PhoneStateListener? = null
-
-    fun sawRingingRecently(): Boolean = System.currentTimeMillis() - lastRingingAt < 8_000
+    @Synchronized private fun claim(id: Long): Boolean {
+        if (!usedLogs.add(id)) return false
+        if (usedLogs.size > 32) usedLogs.remove(usedLogs.first())
+        return true
+    }
 
     fun start(context: Context) {
-        if (listener != null) return
-        val telephony = context.getSystemService<TelephonyManager>() ?: return
-        synchronized(this) { resetState() }
-        val stateListener = object : PhoneStateListener() {
-            override fun onCallStateChanged(state: Int, phoneNumber: String?) {
-                handle(context, state, phoneNumber)
-            }
-        }
-        runCatching { telephony.listen(stateListener, PhoneStateListener.LISTEN_CALL_STATE) }
-            .onSuccess { listener = stateListener }
-    }
-
-    fun stop(context: Context) {
-        val telephony = context.getSystemService<TelephonyManager>() ?: return
-        listener?.let { runCatching { telephony.listen(it, PhoneStateListener.LISTEN_NONE) } }
-        listener = null
-        synchronized(this) { resetState() }
-    }
-
-    /** 停止监听期间来电状态可能已经变过，重新开始监听时把上一次状态清掉，避免下一次响铃被当成重复状态吃掉。 */
-    private fun resetState() {
-        lastState = TelephonyManager.CALL_STATE_IDLE
-        ringing = false
-        answered = false
-        ringingNumber = null
-        ringingStartedAt = 0L
-        lastRingingAt = 0L
-    }
-
-    @Synchronized
-    private fun handle(context: Context, state: Int, number: String?) {
-        if (state == lastState) return
-        lastState = state
         val app = context.applicationContext
-        val settings = AppGraph.settings
-        val listening = settings.listening && !settings.receiverRole && settings.forwarding.callEnabled
-        when (state) {
-            TelephonyManager.CALL_STATE_RINGING -> {
-                val now = System.currentTimeMillis()
-                lastRingingAt = now
-                ringing = true
-                answered = false
-                ringingStartedAt = now
-                ringingNumber = number?.takeIf { it.isNotBlank() }
-                if (listening) {
-                    val body = CallDetails.incomingBody(
-                        app,
-                        ringingNumber,
-                        now,
-                        missed = false,
-                        options = AppGraph.settings.callDetailOptions
-                    )
-                    Relay.submit(
-                        app,
-                        RelayEvent(EventType.CALL, "call", "来电", body, timestamp = now)
-                    )
-                }
-            }
+        if (ContextCompat.checkSelfPermission(app, Manifest.permission.READ_PHONE_STATE) != PackageManager.PERMISSION_GRANTED) {
+            stop()
+            return
+        }
+        val manager = app.getSystemService<TelephonyManager>() ?: return
+        val subscriptions = if (Build.VERSION.SDK_INT >= 24) runCatching {
+            app.getSystemService<SubscriptionManager>()?.activeSubscriptionInfoList?.map { it.subscriptionId }
+        }.getOrNull() else null
+        val ids = subscriptions.orEmpty().ifEmpty { listOf(-1) }
+        if (listeners.keys == ids.toSet()) return
+        stop()
+        for (id in ids) {
+            val phone = if (Build.VERSION.SDK_INT >= 24 && id >= 0) manager.createForSubscriptionId(id) else manager
+            val listener = object : PhoneStateListener() {
+                private val session = CallSession()
+                private var incoming: Job? = null
 
-            TelephonyManager.CALL_STATE_OFFHOOK -> if (ringing) answered = true
-
-            TelephonyManager.CALL_STATE_IDLE -> {
-                val missed = ringing && !answered
-                val caller = ringingNumber
-                val startedAt = ringingStartedAt
-                val now = System.currentTimeMillis()
-                ringing = false
-                answered = false
-                ringingNumber = null
-                ringingStartedAt = 0L
-                // 开了无应答转移时，响铃后被网络转走也会回到 IDLE，这不是未接来电
-                if (listening && missed && !AppGraph.settings.callForwardActive) {
-                    val ringSeconds = ((now - startedAt) / 1000L).toInt().coerceAtLeast(0)
-                    AppGraph.scope.launch {
-                        delay(CALL_LOG_DELAY_MILLIS)
-                        val log = CallDetails.latestLog(app, CallLog.Calls.MISSED_TYPE, caller, startedAt)
-                        val time = log?.date?.takeIf { it > 0L } ?: startedAt
-                        val body = CallDetails.incomingBody(
-                            app,
-                            caller,
-                            time,
-                            missed = true,
-                            log = log,
-                            ringSeconds = ringSeconds,
-                            options = AppGraph.settings.callDetailOptions
-                        )
-                        Relay.submit(
-                            app,
-                            RelayEvent(EventType.MISSED_CALL, "call", "未接来电", body, timestamp = time)
-                        )
+                override fun onCallStateChanged(state: Int, phoneNumber: String?) {
+                    if (listeners[id]?.second !== this) return
+                    val now = System.currentTimeMillis()
+                    when (state) {
+                        TelephonyManager.CALL_STATE_RINGING -> {
+                            val call = session.ring(phoneNumber, now) ?: return
+                            incoming = AppGraph.scope.launch {
+                                delay(250)
+                                Relay.submit(app, CallDetails.event(app, call, false, labelFor(call), id))?.join()
+                            }
+                        }
+                        TelephonyManager.CALL_STATE_OFFHOOK -> session.answer()
+                        TelephonyManager.CALL_STATE_IDLE -> {
+                            val call = session.end() ?: return
+                            val first = incoming
+                            AppGraph.scope.launch {
+                                // ColorOS can write the call log after IDLE. No matching missed row means no second alert.
+                                for (wait in listOf(650L, 1000L, 2000L)) {
+                                    delay(wait)
+                                    val log = CallDetails.missedId(app, call, now) ?: continue
+                                    if (!claim(log)) break
+                                    first?.join()
+                                    Relay.submit(app, CallDetails.event(app, call, true, labelFor(call), id))
+                                    break
+                                }
+                            }
+                        }
                     }
                 }
             }
+            runCatching { phone.listen(listener, PhoneStateListener.LISTEN_CALL_STATE) }
+                .onSuccess { listeners[id] = phone to listener }
         }
+    }
+
+    fun stop() {
+        listeners.values.forEach { (manager, listener) ->
+            runCatching { manager.listen(listener, PhoneStateListener.LISTEN_NONE) }
+        }
+        listeners.clear()
+        hint = null
     }
 }

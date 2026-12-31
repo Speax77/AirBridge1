@@ -12,9 +12,8 @@ object Dedupe {
 
     @Synchronized
     fun isDuplicate(event: RelayEvent): Boolean {
-        // 图片消息正文可能都是 [图片]，把图片文件标识也算进 key，避免连续图片被误判重复
-        val imageKey = event.image?.path?.substringAfterLast('/').orEmpty()
-        val key = "${event.type.wire}|${event.source}|${event.body.hashCode()}|$imageKey"
+        if (event.type == EventType.CALL || event.type == EventType.MISSED_CALL) return false
+        val key = "${event.type.wire}|${event.source}|${event.title.hashCode()}|${event.body.hashCode()}"
         val now = System.currentTimeMillis()
         val last = seen[key]
         if (last != null && now - last < ForwardingPreferences.DEDUPE_SECONDS * 1000L) return true

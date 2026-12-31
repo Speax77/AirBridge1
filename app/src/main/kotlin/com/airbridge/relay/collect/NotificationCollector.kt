@@ -16,8 +16,18 @@ import com.airbridge.relay.core.Relay
 import com.airbridge.relay.core.RelayEvent
 import com.airbridge.relay.core.VerificationCode
 
-/** 读取本机通知。同时承担来电号码的兜底来源（读拨号盘通知）。 */
+/** 拨号盘仅提供识别标签，普通通知严格按选择范围转发。 */
 class NotificationCollector : NotificationListenerService() {
+
+    private val defaultDialer by lazy {
+        if (Build.VERSION.SDK_INT >= 23) runCatching {
+            getSystemService(android.telecom.TelecomManager::class.java)?.defaultDialerPackage
+        }.getOrNull() else null
+    }
+    private val PHONE_PACKAGES = setOf("com.android.phone", "com.android.dialer", "com.google.android.dialer",
+        "com.android.incallui", "com.oplus.dialer", "com.oplus.incallui", "com.coloros.dialer",
+        "com.coloros.incallui", "com.android.contacts", "com.oplus.contacts", "com.coloros.contacts",
+        "com.samsung.android.dialer", "com.samsung.android.incallui")
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         // 系统回调里抛异常会拖垮整个进程，这里兜住单条通知的解析异常
@@ -26,22 +36,24 @@ class NotificationCollector : NotificationListenerService() {
 
     private fun handle(sbn: StatusBarNotification?) {
         val settings = AppGraph.settings
-        if (!settings.listening || settings.receiverRole) return
+        if (!settings.listening) return
         val notification = sbn?.notification ?: return
         val pkg = sbn.packageName
         if (pkg == packageName) return
 
-        val isCall = notification.category == Notification.CATEGORY_CALL
-        if (isCall) {
-            if (!settings.forwarding.callEnabled) return
-            // 通话状态监听已经上报过就不重复
-            if (CallCollector.sawRingingRecently()) return
-        } else {
-            if (sbn.isOngoing || notification.flags and Notification.FLAG_GROUP_SUMMARY != 0) return
-            settings.noteRecentPackage(pkg)
-            // 丢弃不需要转发的通知，避免无谓解析 RemoteViews 和持久化图片。
-            if (!settings.forwarding.acceptsNotification(pkg)) return
+        val dialer = pkg in PHONE_PACKAGES || pkg == defaultDialer
+        if (dialer) {
+            if (settings.forwarding.callEnabled && notification.category == Notification.CATEGORY_CALL) {
+                val fields = notification.extras
+                val raw = listOf(Notification.EXTRA_TITLE, Notification.EXTRA_TEXT, Notification.EXTRA_SUB_TEXT,
+                    Notification.EXTRA_BIG_TEXT).mapNotNull { fields?.getCharSequence(it) }.joinToString(" ")
+                CallCollector.noteLabel(raw, sbn.postTime)
+            }
+            return
         }
+        if (sbn.isOngoing || notification.flags and Notification.FLAG_GROUP_SUMMARY != 0) return
+        settings.noteRecentPackage(pkg)
+        if (!settings.forwarding.acceptsNotification(pkg)) return
 
         val extras = notification.extras
         // 有些 App 使用自定义通知布局，会把标准字段写成占位文字 title / body，
@@ -91,7 +103,7 @@ class NotificationCollector : NotificationListenerService() {
         if (title.isEmpty()) title = conversationTitle.ifEmpty { titleBig }
 
         // 标准字段缺失或被占位符顶掉时，再从自定义通知布局里找真实文字
-        if (text.isEmpty() || (!isCall && title.isEmpty())) {
+        if (text.isEmpty() || title.isEmpty()) {
             val recovered = remoteViewTexts(notification)
             if (recovered.isNotEmpty()) {
                 if (title.isEmpty()) {
@@ -106,29 +118,10 @@ class NotificationCollector : NotificationListenerService() {
             }
         }
 
-        if (isCall) {
-            if (title.isEmpty() && text.isEmpty()) return
-            val caller = title.ifBlank { text }.ifBlank { "未知号码" }
-            AppGraph.settings.noteRecentPackage(pkg)
-            val body = CallDetails.incomingBody(
-                this,
-                caller,
-                sbn.postTime,
-                missed = false,
-                options = AppGraph.settings.callDetailOptions
-            )
-            Relay.submit(
-                this,
-                RelayEvent(EventType.CALL, pkg, "来电", body, null, -1, sbn.postTime)
-            )
-            return
-        }
-
-        val image = runCatching { NotificationImages.extract(this, notification, extras) }.getOrNull()
-        val body = listOf(text, subText).filter { it.isNotEmpty() }.distinct().joinToString("\n")
+        val hasImage = extras?.containsKey(Notification.EXTRA_PICTURE) == true
+        val body = listOf(text, subText, if (hasImage && "[图片]" !in text) "[图片]" else "").filter { it.isNotEmpty() }.distinct().joinToString("\n")
             .ifEmpty {
                 when {
-                    image != null -> "[图片]"
                     sawPlaceholder -> "收到一条通知，请在手机上查看"
                     else -> ""
                 }
@@ -143,10 +136,9 @@ class NotificationCollector : NotificationListenerService() {
             else -> "$label · $title"
         }
 
-        AppGraph.settings.noteRecentPackage(pkg)
         Relay.submit(
             this,
-            RelayEvent(EventType.NOTIFICATION, pkg, displayTitle, body, code, -1, sbn.postTime, image)
+            RelayEvent(EventType.NOTIFICATION, pkg, displayTitle, body, code, -1, sbn.postTime)
         )
     }
 
