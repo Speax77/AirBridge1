@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name" translatable="false">Q</string>
-    <string name="notification_listener_label">Q 通知转发</string>
+    <string name="app_name" translatable="false">Echo</string>
+    <string name="notification_listener_label">Echo 通知转发</string>
     <string name="channel_status">转发服务状态</string>
     <string name="channel_status_desc">常驻通知，用于保持转发服务存活</string>
     <string name="channel_inbox">收到的消息</string>
     <string name="channel_inbox_desc">接收端收到另一台手机转发来的短信、通知和来电</string>
-    <string name="status_title">Q 正在监听</string>
+    <string name="status_title">Echo 正在监听</string>
     <string name="status_text_idle">短信 · 通知 · 来电</string>
     <string name="status_text_pending">待发送 %1$d 条</string>
     <string name="status_text_receiving">接收端 · 等待消息</string>
