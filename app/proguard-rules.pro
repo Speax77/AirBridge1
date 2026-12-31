@@ -8,12 +8,6 @@
     kotlinx.serialization.KSerializer serializer(...);
 }
 
-# javax.mail（android-mail）
--dontwarn javax.mail.**
--dontwarn com.sun.mail.**
--keep class javax.mail.** { *; }
--keep class com.sun.mail.** { *; }
-
 # OkHttp
 -dontwarn okhttp3.**
 -dontwarn okio.**

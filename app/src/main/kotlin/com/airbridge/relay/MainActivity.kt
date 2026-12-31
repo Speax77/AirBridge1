@@ -27,7 +27,9 @@ class MainActivity : ComponentActivity() {
         setContent {
             ProvideSmoothBringIntoView {
                 AirBridgeTheme {
-                    MainScreen()
+                    androidx.compose.material3.Surface(color = androidx.compose.material3.MaterialTheme.colorScheme.background) {
+                        MainScreen()
+                    }
                 }
             }
         }
