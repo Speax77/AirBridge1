@@ -16,6 +16,7 @@ import android.net.NetworkRequest
 import android.os.Build
 import android.os.IBinder
 import android.os.SystemClock
+import android.provider.Telephony
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
@@ -24,6 +25,7 @@ import com.airbridge.relay.AirBridgeApp
 import com.airbridge.relay.MainActivity
 import com.airbridge.relay.R
 import com.airbridge.relay.collect.CallCollector
+import com.airbridge.relay.collect.SmsReceiver
 import com.airbridge.relay.core.AppGraph
 import com.airbridge.relay.core.MessageQueue
 import com.airbridge.relay.data.AppDatabase
@@ -45,6 +47,7 @@ class RelayService : Service() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val flushRequests = Channel<Unit>(Channel.CONFLATED)
+    private val smsReceiver = SmsReceiver()
     private var pendingCount = 0
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
 
@@ -97,7 +100,7 @@ class RelayService : Service() {
         scope.launch {
             val settings = AppGraph.settings
             settings.revision.map {
-                listOf(settings.listening, settings.forwarding.paused, settings.forwarding.callEnabled, settings.channels)
+                listOf(settings.listening, settings.forwarding.paused, settings.forwarding.callEnabled, settings.forwarding.smsEnabled, settings.channels)
             }.distinctUntilChanged().collect {
                 if (!settings.listening) {
                     FlushScheduler.cancel(this@RelayService)
@@ -132,6 +135,7 @@ class RelayService : Service() {
             runCatching { getSystemService<ConnectivityManager>()?.unregisterNetworkCallback(callback) }
         }
         networkCallback = null
+        setSmsReceiver(false)
         CallCollector.stop()
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         super.onDestroy()
@@ -161,10 +165,30 @@ class RelayService : Service() {
 
     private fun applyMode() {
         val settings = AppGraph.settings
+        setSmsReceiver(settings.listening && settings.forwarding.smsEnabled)
         if (settings.listening && settings.forwarding.callEnabled) {
             CallCollector.start(this)
         } else {
             CallCollector.stop()
+        }
+    }
+
+    private fun setSmsReceiver(enabled: Boolean) {
+        if (enabled == _smsRegistered.value) return
+        if (!enabled) {
+            unregisterReceiver(smsReceiver)
+            _smsRegistered.value = false
+            return
+        }
+        // 监听中直接接收系统投递，进程未运行时仍由清单接收。两条路径共用 Relay 去重。
+        _smsRegistered.value = try {
+            ContextCompat.registerReceiver(
+                this, smsReceiver, IntentFilter(Telephony.Sms.Intents.SMS_RECEIVED_ACTION),
+                android.Manifest.permission.BROADCAST_SMS, null, ContextCompat.RECEIVER_EXPORTED
+            )
+            true
+        } catch (_: SecurityException) {
+            false
         }
     }
 
@@ -212,6 +236,8 @@ class RelayService : Service() {
     companion object {
         private const val NOTIFICATION_ID = 1001
 
+        private val _smsRegistered = MutableStateFlow(false)
+        val smsRegistered = _smsRegistered.asStateFlow()
         private val _running = MutableStateFlow(false)
         private var lastRecoveryRequest = -2_000L
 

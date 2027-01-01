@@ -58,7 +58,17 @@ jobs:
           adb shell input keyevent 82
           adb devices -l
       - name: Run real touch, lifecycle and Keystore tests
-        run: bash gradlew --no-daemon :app:connectedDebugAndroidTest
+        run: |
+          (
+            until adb -e logcat -d -s EchoSmsTest:I | grep -q 'ready-for-emulator-sms'; do sleep 1; done
+            adb -e shell pm grant com.speax77.q android.permission.RECEIVE_SMS
+            adb -e emu sms send 15551234567 EchoTestSMS
+            sleep 2
+            adb -e emu sms send 15551234567 OTP456789
+          ) &
+          sender=$!
+          trap 'kill "$sender" 2>/dev/null || true' EXIT
+          bash gradlew --no-daemon :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.echoSms=1
       - name: Collect device diagnostics
         if: always()
         run: |

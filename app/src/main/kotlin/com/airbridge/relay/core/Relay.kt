@@ -9,7 +9,7 @@ import kotlinx.coroutines.launch
 object Relay {
 
     /** 返回发送任务的 Job；未开启对应转发类型或去重时返回 null。 */
-    fun submit(context: Context, event: RelayEvent): Job? {
+    fun submit(context: Context, event: RelayEvent, onQueued: ((Boolean) -> Unit)? = null): Job? {
         val app = context.applicationContext
         // 关闭监听后不再处理采集事件；手动测试推送仍放行
         if (!AppGraph.settings.listening && event.type != EventType.TEST) return null
@@ -20,7 +20,14 @@ object Relay {
             val settings = AppGraph.settings
             if ((!settings.listening && event.type != EventType.TEST) ||
                 !settings.forwarding.accepts(event)) return@launch
-            val id = MessageQueue.enqueue(app, event)
+            val id = try {
+                MessageQueue.enqueue(app, event)
+            } catch (e: android.database.sqlite.SQLiteException) {
+                if (onQueued == null) throw e
+                onQueued(false)
+                return@launch
+            }
+            onQueued?.invoke(true)
             // 关闭监听后，仅这次手动测试可以发送，不顺带补发存量消息。
             if (settings.forwarding.paused) return@launch
             if (settings.listening) FlushScheduler.backup(app)

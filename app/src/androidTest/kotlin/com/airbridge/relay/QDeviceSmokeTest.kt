@@ -188,6 +188,48 @@ class QDeviceSmokeTest {
         tab("状态").assertIsSelected()
     }
 
+    @Test fun smsListenerFollowsTheSwitchAndStopsWithService() {
+        val settings = AppGraph.settings
+        compose.runOnIdle {
+            settings.updateChannel(com.airbridge.relay.data.ChannelConfig("bark", true,
+                mapOf("device_key" to "local-test", "server" to "https://localhost")))
+            settings.updateForwarding { it.copy(smsEnabled = true, paused = true) }
+            settings.setListening(true)
+            RelayService.start(compose.activity)
+        }
+        compose.waitUntil(10_000) { RelayService.smsRegistered.value }
+        compose.runOnIdle { settings.updateForwarding { it.copy(smsEnabled = false) } }
+        compose.waitUntil(10_000) { !RelayService.smsRegistered.value }
+        compose.runOnIdle { settings.updateForwarding { it.copy(smsEnabled = true) } }
+        compose.waitUntil(10_000) { RelayService.smsRegistered.value }
+        if (androidx.test.platform.app.InstrumentationRegistry.getArguments().getString("echoSms") == "1") {
+            check(android.os.Build.MODEL.contains("sdk") || android.os.Build.FINGERPRINT.contains("generic"))
+            val db = com.airbridge.relay.data.AppDatabase.get(compose.activity)
+            val dao = db.messageDao()
+            kotlinx.coroutines.runBlocking {
+                check(dao.pendingCountNow() == 0 && dao.recent(1).first().isEmpty())
+                Log.i("EchoSmsTest", "ready-for-emulator-sms")
+                kotlinx.coroutines.withTimeout(45_000) { dao.pendingCount().first { it >= 2 } }
+                kotlinx.coroutines.delay(1200)
+                val rows = dao.pending(0, Long.MAX_VALUE, null, 5)
+                org.junit.Assert.assertEquals(2, rows.size)
+                check(rows.all { it.type == "sms" && it.attempts == 0 })
+                check(rows.any { it.body == "EchoTestSMS" })
+                check(rows.any { it.code == "456789" })
+                check(com.airbridge.relay.collect.SmsReceiver.lastReceipt.value?.result == "已收到并加入发送队列")
+                for (row in rows) {
+                    db.openHelper.writableDatabase.execSQL("DELETE FROM messages WHERE id = ?", arrayOf(row.id))
+                }
+            }
+        }
+        compose.runOnIdle {
+            settings.setListening(false)
+            RelayService.stop(compose.activity)
+        }
+        compose.waitUntil(10_000) { !RelayService.smsRegistered.value }
+        compose.runOnIdle { settings.updateForwarding { it.copy(paused = false) } }
+    }
+
     @Test fun foregroundServiceSurvivesActivityStopAndResume() {
         compose.runOnIdle {
             AppGraph.settings.updateChannel(com.airbridge.relay.data.ChannelConfig("bark", true,

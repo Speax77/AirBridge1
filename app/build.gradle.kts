@@ -15,8 +15,8 @@ android {
         applicationId = "com.speax77.q"
         minSdk = 21
         targetSdk = 35
-        versionCode = 8
-        versionName = "1.0.2-dev"
+        versionCode = 9
+        versionName = "1.0.3-dev"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
 

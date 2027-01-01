@@ -5,6 +5,10 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.Icon
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import androidx.core.content.PermissionChecker
+import com.airbridge.relay.collect.SmsReceiver
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -29,10 +33,14 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flow
 
 @Composable
-internal fun ToggleLine(icon: ImageVector, title: String, on: Boolean, change: (Boolean) -> Unit) {
+internal fun ToggleLine(icon: ImageVector, title: String, on: Boolean, inspect: (() -> Unit)? = null, change: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth().heightIn(min = 54.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(icon, null, Modifier.size(22.dp), tint = if (on) Color(0xFF0A84FF) else mutedTextColor())
-        Text(title, Modifier.weight(1f).padding(start = 14.dp), style = MaterialTheme.typography.bodyLarge)
+        val label = Modifier.weight(1f).padding(start = 14.dp)
+        Text(title, if (inspect == null) label else label.pressFade(onClick = inspect).padding(vertical = 12.dp),
+            style = MaterialTheme.typography.bodyLarge)
+        if (inspect != null) Icon(Icons.Outlined.Info, "短信接收检查", Modifier
+            .pressFade(onClick = inspect).padding(12.dp).size(18.dp), tint = mutedTextColor())
         GlassSwitch(on, change)
     }
 }
@@ -71,6 +79,31 @@ internal fun HomeScreen(revision: Long, visible: Boolean, select: (Tab) -> Unit)
             if (!perms.contacts) add(Manifest.permission.READ_CONTACTS)
         }
         if (Build.VERSION.SDK_INT >= 33 && !perms.postNotifications) add(Manifest.permission.POST_NOTIFICATIONS)
+    }
+    var checkSms by remember { mutableStateOf(false) }
+    if (checkSms) {
+        val registered by RelayService.smsRegistered.collectAsStateWithLifecycle()
+        val last by SmsReceiver.lastReceipt.collectAsStateWithLifecycle()
+        val allowed = remember(resume, refresh) {
+            PermissionChecker.checkSelfPermission(context, Manifest.permission.RECEIVE_SMS) ==
+                PermissionChecker.PERMISSION_GRANTED
+        }
+        val status = when {
+            !prefs.smsEnabled -> "短信转发已关闭"
+            !allowed -> "系统未放行短信接收权限"
+            !settings.listening || !running -> "监听未运行"
+            prefs.paused -> "转发暂停，收到的短信将暂存"
+            !registered -> "仅系统接收方式可用"
+            else -> "短信权限已允许，监听已启动"
+        }
+        val receipt = last?.let {
+            android.text.format.DateFormat.format("MM-dd HH:mm:ss", it.time).toString() + "  " + it.result
+        } ?: "本次运行还未收到系统交给 Echo 的短信"
+        AlertDialog(onDismissRequest = { checkSms = false },
+            title = { Text("短信接收检查") },
+            text = { Text("$status\n\n$receipt") },
+            confirmButton = { TextButton({ checkSms = false }) { Text("完成") } },
+            dismissButton = { if (!allowed) TextButton({ Perms.openAppDetails(context) }) { Text("检查权限") } })
     }
     var pickApps by remember { mutableStateOf(false) }
     if (pickApps) NotificationAppsSheet(revision) { pickApps = false }
@@ -123,7 +156,7 @@ internal fun HomeScreen(revision: Long, visible: Boolean, select: (Tab) -> Unit)
             }
         }
         GlassCard(solid = true, padding = PaddingValues(horizontal = 18.dp, vertical = 6.dp)) {
-            ToggleLine(Icons.Outlined.Sms, "短信", prefs.smsEnabled) { on ->
+            ToggleLine(Icons.Outlined.Sms, "短信", prefs.smsEnabled, inspect = { checkSms = true }) { on ->
                 settings.updateForwarding { it.copy(smsEnabled = on) }
                 if (on && !perms.sms) request.launch(arrayOf(Manifest.permission.RECEIVE_SMS))
             }
