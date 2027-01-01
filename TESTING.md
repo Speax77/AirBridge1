@@ -156,3 +156,13 @@ Android Debug 输出在 app/build/outputs/apk/debug/。GitHub Actions 仅生成�
 [Android 15 模拟器](https://github.com/Speax77/AirBridge1/actions/runs/53102275230) 8 项用例全部通过，0 失败，0 跳过。覆盖快速点击、拖动中预览与松手切页、滑回原处、深色切换、关闭及暂停状态、前后台三次切换、设备密钥、记录上限和计数迁移。设备报告 ZIP 的 SHA-256 已核验为 `41ac6bbe61a1da4b4e288805fe4f3782a91772d5f409872131830206c96c8527`。
 
 仍需实体设备核对高透效果、实际刷新率、功耗与 ColorOS 长期保活，以及真实来电和 Bark 收取效果。
+
+## Echo 1.0.2-dev · code 8
+
+[3e89018 构建](https://github.com/Speax77/AirBridge1/actions/runs/53117833953) 的 30 项单元测试全部通过，0 跳过。参考图外框为 1064 × 167，按该尺寸检查静止和按下时的滑块宽高，同时保留窄屏、反向布局和拖动边界的检查。构建报告 SHA-256 为 `42f5a77575485dd9e45fadc7ec666459aee3c8206ec83ca083aa3de912a177b2`。
+
+`Echo_1.0.2-dev.apk` 共 18,624,453 字节，SHA-256 为 `690645638b23eb5436a57427437be80294215258d892aa820a90dac41fd12485`。包名、签名证书与 1.0.1-dev 一致，权限清单无变化，v1/v2/v3、zipalign、文件完整性及许可证检查通过。
+
+[Android 15 模拟器](https://github.com/Speax77/AirBridge1/actions/runs/53117833928) 的 9 项用例全部通过，0 跳过。已检查 1080 像素宽屏幕的静止、按住、拖动、松手、深色与设置列表透色截图。按下「记录」时高亮先移动，取消后「状态」仍被选中。拖动松手后「记录」被选中。设备报告 SHA-256 为 `d21bd83006485630c8511f65250520f0909692395dfe18cc3b1da550bb8cd33e`。
+
+尚未在 ColorOS 真机验证触感、帧率和覆盖安装。
