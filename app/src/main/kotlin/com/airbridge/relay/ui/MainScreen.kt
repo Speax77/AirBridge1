@@ -69,7 +69,7 @@ fun MainScreen() {
         contentAlignment = Alignment.BottomCenter) {
         TabPages(pager, saved) { tab ->
             when (tab) {
-                Tab.HOME -> HomeScreen(revision, pager::select)
+                Tab.HOME -> HomeScreen(revision, pager.settled == Tab.HOME && !pager.state.isScrollInProgress, pager::select)
                 Tab.LOGS -> LogsScreen(revision)
                 Tab.SETTINGS -> SettingsScreen(revision, draft) { pager.select(Tab.HOME) }
             }

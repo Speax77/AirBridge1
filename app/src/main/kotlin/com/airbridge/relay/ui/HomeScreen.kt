@@ -11,6 +11,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.airbridge.relay.core.AppGraph
 import com.airbridge.relay.data.AppDatabase
@@ -30,14 +31,14 @@ import kotlinx.coroutines.flow.flow
 @Composable
 internal fun ToggleLine(icon: ImageVector, title: String, on: Boolean, change: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth().heightIn(min = 54.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon, null, Modifier.size(22.dp), tint = if (on) accentColor() else mutedTextColor())
+        Icon(icon, null, Modifier.size(22.dp), tint = if (on) Color(0xFF0A84FF) else mutedTextColor())
         Text(title, Modifier.weight(1f).padding(start = 14.dp), style = MaterialTheme.typography.bodyLarge)
         GlassSwitch(on, change)
     }
 }
 
 @Composable
-internal fun HomeScreen(revision: Long, select: (Tab) -> Unit) {
+internal fun HomeScreen(revision: Long, visible: Boolean, select: (Tab) -> Unit) {
     val context = LocalContext.current
     val settings = AppGraph.settings
     val prefs = remember(revision) { settings.forwarding }
@@ -74,31 +75,20 @@ internal fun HomeScreen(revision: Long, select: (Tab) -> Unit) {
     var pickApps by remember { mutableStateOf(false) }
     if (pickApps) NotificationAppsSheet(revision) { pickApps = false }
     val active = settings.listening && running
-    val key = settings.channel("bark").params["encrypt_key"]
     val ready = settings.barkReady
-    val state = when {
-        !settings.listening -> "监听已关闭"
-        !running -> "服务未运行"
-        prefs.paused -> "转发已暂停"
-        else -> "正在监听"
-    }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding()
-        .padding(start = 20.dp, end = 20.dp, top = 30.dp, bottom = 110.dp),
+    val scroll = rememberScrollState()
+    val ringBottom = with(androidx.compose.ui.platform.LocalDensity.current) { 124.dp.toPx() }
+    val ringVisible by remember(scroll, ringBottom) { derivedStateOf { scroll.value < ringBottom } }
+    Column(Modifier.fillMaxSize().verticalScroll(scroll).navigationBarsPadding()
+        .padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 108.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Text(state, style = MaterialTheme.typography.displaySmall)
-        Row(Modifier.pressFade { select(Tab.SETTINGS) }, verticalAlignment = Alignment.CenterVertically) {
-            val status = when {
-                !ready -> "配置 Bark"
-                key == com.airbridge.relay.data.ChannelSecretStore.UNAVAILABLE -> "重新填写加密密钥"
-                !key.isNullOrBlank() -> "Bark · 已加密"
-                else -> "Bark · 已配置"
-            }
-            Text(status, color = accentColor())
-            Icon(Icons.Outlined.ChevronRight, null, tint = accentColor())
-        }
+        RelayIndicator(settings.listening, running, prefs.paused, visible && ringVisible,
+            ready, settings.channel("bark").params["encrypt_key"], select)
         GlassCard(solid = true, padding = PaddingValues(18.dp)) {
             Row {
-                listOf("今日转发" to sent, "待发送" to pending).forEach { (label, count) ->
+                listOf("今日转发" to sent, "待发送" to pending).forEachIndexed { index, (label, count) ->
+                    if (index == 1) Box(Modifier.align(Alignment.CenterVertically).height(38.dp).width(1.dp)
+                        .background(hairlineColor().copy(alpha = .65f)))
                     Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(count.toString(), style = MaterialTheme.typography.headlineMedium)
                         Text(label, style = MaterialTheme.typography.bodyMedium, color = mutedTextColor())
@@ -109,7 +99,7 @@ internal fun HomeScreen(revision: Long, select: (Tab) -> Unit) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (active) GlassButton(if (prefs.paused) "恢复转发" else "暂停转发", {
                     settings.updateForwarding { it.copy(paused = !it.paused) }
-                }, Modifier.weight(1f))
+                }, Modifier.weight(1f), icon = if (prefs.paused) Icons.Outlined.PlayArrow else Icons.Outlined.Pause)
                 GlassButton(when {
                     active -> "关闭监听"
                     !ready -> "设置 Bark"
@@ -129,7 +119,7 @@ internal fun HomeScreen(revision: Long, select: (Tab) -> Unit) {
                             if (missing.isNotEmpty()) request.launch(missing.toTypedArray())
                         }
                     }
-                }, Modifier.weight(1f), primary = !active)
+                }, Modifier.weight(1f), primary = !active, icon = if (active) Icons.Outlined.PowerSettingsNew else null)
             }
         }
         GlassCard(solid = true, padding = PaddingValues(horizontal = 18.dp, vertical = 6.dp)) {
@@ -137,6 +127,7 @@ internal fun HomeScreen(revision: Long, select: (Tab) -> Unit) {
                 settings.updateForwarding { it.copy(smsEnabled = on) }
                 if (on && !perms.sms) request.launch(arrayOf(Manifest.permission.RECEIVE_SMS))
             }
+            HorizontalInset()
             ToggleLine(Icons.Outlined.Notifications, "通知", prefs.notificationEnabled) { on ->
                 settings.updateForwarding { it.copy(notificationEnabled = on) }
                 if (on && prefs.notificationPackages.isEmpty()) pickApps = true
@@ -147,6 +138,7 @@ internal fun HomeScreen(revision: Long, select: (Tab) -> Unit) {
                     Perms.openNotificationListenerSettings(context)
                 }
             }
+            HorizontalInset()
             ToggleLine(Icons.Outlined.Phone, "来电与未接", prefs.callEnabled) { on ->
                 settings.updateForwarding { it.copy(callEnabled = on) }
                 if (on && (!perms.phone || !perms.callLog || !perms.contacts)) request.launch(arrayOf(
@@ -163,4 +155,9 @@ internal fun HomeScreen(revision: Long, select: (Tab) -> Unit) {
             }
         }
     }
+}
+
+@Composable
+private fun HorizontalInset() {
+    Box(Modifier.fillMaxWidth().padding(start = 36.dp).height(.5.dp).background(hairlineColor()))
 }

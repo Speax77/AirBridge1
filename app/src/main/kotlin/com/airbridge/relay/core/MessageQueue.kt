@@ -3,6 +3,9 @@ package com.airbridge.relay.core
 import android.content.Context
 import android.net.ConnectivityManager
 import android.os.Build
+import android.os.SystemClock
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import androidx.core.content.getSystemService
 import com.airbridge.relay.data.AppDatabase
 import com.airbridge.relay.data.MessageEntity
@@ -21,7 +24,12 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
+internal data class SendActivity(val started: Long, val inFlight: Boolean, val failedAt: Long? = null)
+
 object MessageQueue {
+    private val activity = MutableStateFlow<SendActivity?>(null)
+    internal val sendActivity = activity.asStateFlow()
+
     const val MAX_ATTEMPTS = 5
 
     private const val BATCH_SIZE = 50
@@ -61,12 +69,20 @@ object MessageQueue {
                     val result = when {
                         "bark" in message.sentChannels.split(',') -> SendResult.Ok
                         !eligible -> SendResult.Err("转发范围已变更")
-                        else -> try {
-                            sender.send(event, config)
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (_: Exception) {
-                            SendResult.Err("Bark 发送失败")
+                        else -> {
+                            val start = SystemClock.elapsedRealtime()
+                            activity.value = SendActivity(start, true)
+                            val response = try {
+                                sender.send(event, config)
+                            } catch (e: CancellationException) {
+                                activity.value = null
+                                throw e
+                            } catch (_: Exception) {
+                                SendResult.Err("Bark 发送失败")
+                            }
+                            activity.value = SendActivity(start, false,
+                                if (response is SendResult.Err) SystemClock.elapsedRealtime() else null)
+                            response
                         }
                     }
                     if (eligible && result is SendResult.Err && !hasNetwork(context)) return@withLock false

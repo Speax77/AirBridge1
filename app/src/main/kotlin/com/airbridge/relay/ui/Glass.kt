@@ -229,7 +229,7 @@ fun GlassTextField(
 fun GlassSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
     val haptics = LocalHapticFeedback.current
     val bg by animateColorAsState(
-        if (checked) actionColor() else if (isAppDark()) Color(0xFF424247) else Color(0xFFC6C6CE),
+        if (checked) Color(0xFF34C759) else if (isAppDark()) Color(0xFF424247) else Color(0xFFC6C6CE),
         tween(160), label = "track"
     )
     val pos = animateFloatAsState(if (checked) 1f else 0f,
