@@ -1,6 +1,10 @@
-# Echo 1.0.4-dev
+# Echo 1.0.5-dev
 
 Echo 把你授权的安卓手机上的短信、所选应用通知和来电提醒推送到 iPhone 的 Bark。安卓端由 Q 0.3.2-dev 精简而来。当前进度见 [Echo 开发记录](ECHO_PROGRESS.md)，历史版本见 [验证记录](TESTING.md)。
+
+## 1.0.5-dev Bark 分组
+
+新推送将按「Echo · 短信」「Echo · 通知」「Echo · 来电」「Echo · 未接来电」「Echo · 测试」分组。通过系统信息应用的通知转发的消息归入「Echo · 通知」。更新不更改 Bark 中已有的历史记录。
 
 ## 1.0.4-dev 导航栏
 

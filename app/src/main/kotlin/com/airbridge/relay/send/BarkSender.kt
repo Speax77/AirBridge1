@@ -40,7 +40,7 @@ class BarkSender {
         fun content(bodyText: String): JsonObject = buildJsonObject {
             put("title", title)
             put("body", bodyText)
-            put("group", "airbridge-${event.type.wire}")
+            put("group", groupName(event.type))
             put("level", if (urgent) "timeSensitive" else "active")
             put("isArchive", if (archive) "1" else "0")
             ttlSeconds?.let { put("ttl", it.toString()) }
@@ -84,6 +84,14 @@ class BarkSender {
     }
 
     companion object {
+        internal fun groupName(type: EventType): String = when (type) {
+            EventType.SMS -> "Echo · 短信"
+            EventType.NOTIFICATION -> "Echo · 通知"
+            EventType.CALL -> "Echo · 来电"
+            EventType.MISSED_CALL -> "Echo · 未接来电"
+            EventType.TEST -> "Echo · 测试"
+        }
+
         const val DEFAULT_SERVER = "https://api.day.app"
 
         private const val GCM_TAG_BITS = 128
