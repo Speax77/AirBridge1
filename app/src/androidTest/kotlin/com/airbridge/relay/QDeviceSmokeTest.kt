@@ -11,6 +11,8 @@ import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performTouchInput
@@ -41,6 +43,7 @@ class QDeviceSmokeTest {
             val settings = AppGraph.settings
             check(settings.channels.isEmpty() || settings.channel("bark").params["device_key"] == "local-test")
             settings.setListening(false)
+            settings.updateForwarding { it.copy(paused = false) }
             RelayService.stop(compose.activity)
             settings.updateThemeMode(ThemeMode.LIGHT)
         }
@@ -109,6 +112,27 @@ class QDeviceSmokeTest {
         compose.onNodeWithText("Bark").assertIsDisplayed()
     }
 
+    @Test fun inactiveRingKeepsItsStateWhilePreviewingAndSwitchingTheme() {
+        compose.onNodeWithTag("signal-ring").assertIsDisplayed()
+        compose.onNodeWithTag("ring-label").assertTextEquals("监听关闭")
+        compose.runOnIdle { AppGraph.settings.updateThemeMode(ThemeMode.DARK) }
+        compose.waitForIdle()
+        val start = tab("状态").fetchSemanticsNode().boundsInRoot.center
+        val mid = tab("记录").fetchSemanticsNode().boundsInRoot.center
+        compose.onRoot().performTouchInput {
+            down(start)
+            moveTo(mid, 200)
+        }
+        compose.waitForIdle()
+        compose.onNodeWithTag("ring-label").assertTextEquals("监听关闭")
+        compose.onRoot().performTouchInput {
+            moveTo(start, 200)
+            up()
+        }
+        compose.waitForIdle()
+        tab("状态").assertIsSelected()
+    }
+
     @Test fun foregroundServiceSurvivesActivityStopAndResume() {
         compose.runOnIdle {
             AppGraph.settings.updateChannel(com.airbridge.relay.data.ChannelConfig("bark", true,
@@ -117,6 +141,10 @@ class QDeviceSmokeTest {
             RelayService.ensureRunning(compose.activity)
         }
         compose.waitUntil(timeoutMillis = 10_000) { RelayService.isRunning() }
+        compose.onNodeWithTag("ring-label").assertTextEquals("正在监听")
+        compose.runOnIdle { AppGraph.settings.updateForwarding { it.copy(paused = true) } }
+        compose.onNodeWithTag("ring-label").assertTextEquals("转发暂停")
+        compose.runOnIdle { AppGraph.settings.updateForwarding { it.copy(paused = false) } }
         repeat(3) {
             compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
             assertTrue(RelayService.isRunning())

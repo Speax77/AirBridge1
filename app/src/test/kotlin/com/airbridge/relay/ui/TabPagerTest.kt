@@ -1,44 +1,42 @@
 package com.airbridge.relay.ui
 
-import org.junit.Assert.assertEquals
+import org.junit.Assert.*
 import org.junit.Test
 
 class TabPagerTest {
     @Test fun lensCenterTracksFractionalPositionAndRtl() {
-        val ltr = glassLensBounds(350f, 58f, 5, 1.5f, false, 0f, 4f)
-        val rtl = glassLensBounds(350f, 58f, 5, 1.5f, true, 0f, 4f)
-        assertEquals(140f, ltr.center.x, .001f)
-        assertEquals(210f, rtl.center.x, .001f)
-        assertEquals(62f, ltr.width, .001f)
+        val ltr = glassLensBounds(360f, 60f, 3, .5f, false, 0f, 4f)
+        val rtl = glassLensBounds(360f, 60f, 3, .5f, true, 0f, 4f)
+        assertEquals(120f, ltr.center.x, .001f)
+        assertEquals(240f, rtl.center.x, .001f)
+        assertEquals(96f, ltr.width, .001f)
+        assertEquals(52f, ltr.height, .001f)
     }
 
-    @Test fun movingLensStretchesAndRemainsWithinPill() {
-        val atRest = glassLensBounds(350f, 58f, 5, 1.5f, false, 0f, 4f)
-        val moving = glassLensBounds(350f, 58f, 5, 1.5f, false, 1f, 4f)
-        org.junit.Assert.assertTrue(moving.width > atRest.width)
-        org.junit.Assert.assertTrue(moving.height < atRest.height)
-        val last = glassLensBounds(350f, 58f, 5, 5f, false, 1f, 4f)
-        org.junit.Assert.assertTrue(last.right <= 348f)
+    @Test fun pressLiftsPastBothEdgesAndReleaseReturnsToRest() {
+        val rest = glassLensBounds(360f, 60f, 3, 1f, false, 0f, 4f)
+        val press = glassLensBounds(360f, 60f, 3, 1f, false, 1f, 4f)
+        assertTrue(rest.top > 0f && rest.bottom < 60f)
+        assertTrue(press.top < 0f && press.bottom > 60f)
+        assertTrue(press.width > rest.width && press.width < 120f)
+        assertEquals(press.center.y, rest.center.y, .001f)
     }
 
-    @Test fun fourTabTapTargetsAreExactAcrossTheFullWidth() {
-        assertEquals(0, barTapIndex(0f, 320f, 4, false))
-        assertEquals(1, barTapIndex(80f, 320f, 4, false))
-        assertEquals(2, barTapIndex(160f, 320f, 4, false))
-        assertEquals(3, barTapIndex(320f, 320f, 4, false))
-        assertEquals(0, barTapIndex(319f, 320f, 4, true))
-        org.junit.Assert.assertNull(barTapIndex(-1f, 320f, 4, false))
-        org.junit.Assert.assertNull(barTapIndex(321f, 320f, 4, false))
+    @Test fun dragDoesNotSwallowTwoTargetsOrClipEnds() {
+        for (width in listOf(296f, 360f, 420f)) {
+            for (i in -1..21) {
+                val lens = glassLensBounds(width, 60f, 3, i / 10f, false, 1.1f, 4f)
+                assertTrue(lens.width > lens.height)
+                assertTrue(lens.width < width / 3)
+                assertTrue(lens.right <= width && lens.left >= 0f)
+            }
+        }
     }
 
-    @Test fun lensRemainsWithinGlassAndSettlesAfterCompression() {
-        val rest = glassLensBounds(320f, 64f, 4, 1f, false, 0f, 5f)
-        val press = glassLensBounds(320f, 64f, 4, 1f, false, -.56f, 5f)
-        val motion = glassLensBounds(320f, 64f, 4, 1.5f, false, 1f, 5f)
-        org.junit.Assert.assertTrue(press.width < rest.width)
-        org.junit.Assert.assertTrue(motion.width > rest.width)
-        org.junit.Assert.assertTrue(motion.height < rest.height)
-        org.junit.Assert.assertTrue(glassLensBounds(320f, 64f, 4, 0f, false, 1f, 5f).left >= 2.5f)
+    @Test fun noHitOutsideAndRtlReversesTargets() {
+        assertEquals(0, barTapIndex(319f, 320f, 3, true))
+        assertNull(barTapIndex(-1f, 320f, 3, false))
+        assertNull(barTapIndex(321f, 320f, 3, false))
     }
 
     @Test fun echoThreeTargetsIncludeBothEnds() {
