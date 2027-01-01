@@ -19,6 +19,9 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector1D
+import androidx.compose.ui.graphics.ClipOp
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -27,7 +30,6 @@ import androidx.compose.foundation.background
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.runtime.mutableIntStateOf
@@ -55,14 +57,12 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.airbridge.relay.core.AppGraph
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.ui.platform.testTag
 
 enum class Tab(val label: String, val icon: ImageVector) {
     HOME("状态", QNavIcons.Status),
     LOGS("记录", QNavIcons.Logs),
-    SETTINGS("设置", Icons.Outlined.Settings)
+    SETTINGS("设置", QNavIcons.Settings)
 }
 
 @Composable
@@ -101,10 +101,10 @@ internal fun glassLensBounds(width: Float, height: Float, count: Int, position: 
     val p = position.coerceIn(0f, count - 1f)
     val center = ((if (rtl) count - 1 - p else p) + .5f) * slot
     val travel = abs(p - round(p)) * 2f
-    val lift = pull.coerceIn(-.25f, 1.1f)
-    val restWidth = minOf(slot * .80f, height * 1.72f)
-    val w = minOf(restWidth * (1f + lift * (.13f + .08f * travel)), slot * .98f)
-    val h = height - 2 * inset + lift * (2 * inset + height * .13f)
+    val lift = pull.coerceIn(-.2f, 1.12f)
+    val restWidth = minOf(slot * .80f, height * 1.82f)
+    val w = minOf(restWidth * (1f + lift * (.125f + .085f * travel)), slot * .98f)
+    val h = height - 2 * inset + lift * (2 * inset + height * .145f)
     return Rect(center - w / 2, (height - h) / 2, center + w / 2, (height + h) / 2)
 }
 
@@ -117,56 +117,71 @@ private fun TabBar(pager: TabPager<Tab>, entries: List<Tab>, page: GraphicsLayer
     val haptics = LocalHapticFeedback.current
     var pressed by remember { mutableStateOf(false) }
     var drag by remember { mutableStateOf<Float?>(null) }
-    var target by remember { mutableStateOf<Int?>(null) }
+    var destination by remember { mutableIntStateOf(0) }
+    var glide by remember { mutableStateOf<Animatable<Float, AnimationVector1D>?>(null) }
     var pulse by remember { mutableIntStateOf(0) }
-    val glide = remember { Animatable(pager.position) }
     val jelly = remember { Animatable(0f) }
-    var from by remember { mutableStateOf(0f) }
-    val position = drag ?: if (target != null) glide.value else pager.position
-    fun select(index: Int) {
-        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-        from = drag ?: position
-        target = index
-        pulse++
-        pager.select(entries[index])
+    val position = drag ?: glide?.value ?: pager.position
+    fun moveTo(index: Int) {
+        val start = drag ?: glide?.value ?: pager.position
+        drag = null
+        destination = index
+        glide = Animatable(start)
     }
-    LaunchedEffect(pulse) {
-        val index = target ?: return@LaunchedEffect
-        glide.snapTo(from)
-        glide.animateTo(index.toFloat(), spring(dampingRatio = .69f, stiffness = 470f))
-        target = null
+    fun release(index: Int?) {
+        pressed = false
+        moveTo(index ?: pager.state.currentPage)
+        if (index != null) {
+            pulse++
+            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            pager.select(entries[index])
+        }
     }
-    LaunchedEffect(pulse) {
-        if (pulse == 0) return@LaunchedEffect
-        jelly.snapTo(if (abs(from - (target ?: pager.state.currentPage)) < .45f) .24f else .08f)
-        jelly.animateTo(.94f, tween(100))
-        jelly.animateTo(0f, spring(dampingRatio = .53f, stiffness = 385f))
+    LaunchedEffect(glide) {
+        val lens = glide ?: return@LaunchedEffect
+        lens.animateTo(destination.toFloat(), spring(dampingRatio = .67f, stiffness = 510f))
+        if (!pressed && glide === lens) glide = null
     }
     val lift = animateFloatAsState(if (pressed) 1f else 0f,
-        spring(dampingRatio = .72f, stiffness = 520f), label = "lift")
+        spring(dampingRatio = .71f, stiffness = 570f), label = "lift")
+    LaunchedEffect(pulse) {
+        if (pulse == 0) return@LaunchedEffect
+        jelly.snapTo(lift.value.coerceAtLeast(.12f))
+        jelly.animateTo(1.04f, tween(95))
+        jelly.animateTo(0f, spring(dampingRatio = .48f, stiffness = 315f))
+    }
     var origin by remember { mutableStateOf(Offset.Zero) }
     val strip = rememberGraphicsLayer()
     val outline = remember { Path() }
-    val oval = remember { Path() }
+    val capsule = remember { Path() }
+    val inner = remember { Path() }
     Box(Modifier.widthIn(max = 444.dp).fillMaxWidth().navigationBarsPadding()
-        .padding(start = 12.dp, end = 12.dp, top = 9.dp, bottom = 12.dp)
-        .height(60.dp).testTag("echo-tabs")
+        .padding(start = 10.dp, end = 10.dp, bottom = 4.dp)
+        .height(80.dp).testTag("echo-tabs")
         .onGloballyPositioned { origin = it.positionInRoot() }
-        .lensGesture(entries.size, { pressed = it }, { drag = it }, ::select)) {
+        .lensGesture(entries.size, { index ->
+            pressed = true
+            moveTo(index)
+        }, { drag = it }, ::release)) {
         Canvas(Modifier.matchParentSize()) {
             val up = maxOf(lift.value, jelly.value)
-            val lens = glassLensBounds(size.width, size.height, entries.size, position, rtl, up, size.height * .063f)
+            val railHeight = (size.width * 167f / 1064f).coerceIn(54.dp.toPx(), 62.dp.toPx())
+            val gap = (size.height - railHeight) / 2
+            val rail = Rect(0f, gap, size.width, size.height - gap)
+            val lens = glassLensBounds(size.width, railHeight, entries.size, position, rtl, up, railHeight * .063f)
+                .translate(Offset(0f, gap))
             if (lens.isEmpty) return@Canvas
-            val rect = Rect(Offset.Zero, size)
-            val radius = CornerRadius(size.height / 2)
+            val edge = .6.dp.toPx()
             outline.reset()
-            outline.addRoundRect(RoundRect(rect, radius))
-            oval.reset()
-            oval.addOval(lens)
+            outline.addRoundRect(RoundRect(rail, CornerRadius(railHeight / 2)))
+            capsule.reset()
+            capsule.addRoundRect(RoundRect(lens, CornerRadius(lens.height / 2)))
+            inner.reset()
+            inner.addRoundRect(RoundRect(lens.deflate(edge * 2), CornerRadius(lens.height / 2 - edge * 2)))
             val blur = Build.VERSION.SDK_INT >= 31
             val rim = if (dark) Color.White else Color.Black
             val base = if (dark) Color(0xFF161618) else Color.White
-            val edge = .65.dp.toPx()
+            val raised = up.coerceIn(0f, 1f)
             val pad = 12.dp.toPx()
             val offset = pageOrigin - origin
             // Reuse the page display list. Only the strip under the glass needs a blur pass.
@@ -175,33 +190,40 @@ private fun TabBar(pager: TabPager<Tab>, entries: List<Tab>, page: GraphicsLayer
             }
             strip.clip = true
             if (blur && strip.renderEffect == null) {
-                val softness = 3.2.dp.toPx()
+                val softness = 2.2.dp.toPx()
                 strip.renderEffect = BlurEffect(softness, softness, TileMode.Clamp)
             }
             clipPath(outline) {
                 translate(0f, -pad) { drawLayer(strip) }
-                drawRect(base.copy(alpha = if (blur) .14f else .46f))
+                drawRect(base.copy(alpha = if (blur) .10f else .26f))
             }
-            drawRoundRect(rim.copy(alpha = .17f), cornerRadius = radius, style = Stroke(edge))
-            drawRoundRect(Color.White.copy(alpha = if (dark) .045f else .44f),
-                topLeft = Offset(edge, edge), size = Size(size.width - 2 * edge, size.height - 2 * edge),
-                cornerRadius = radius, style = Stroke(edge))
-            if (up > .05f) {
-                drawOval(Color.Black.copy(alpha = .045f * up), lens.topLeft + Offset(0f, 2.dp.toPx() * up), lens.size)
+            drawPath(outline, rim.copy(alpha = .21f), style = Stroke(edge))
+            // Keep the soft shadow outside the lens so it never muddies the sampled page.
+            clipPath(capsule, ClipOp.Difference) {
+                translate(0f, (1f + 2f * raised).dp.toPx()) {
+                    for (i in 1..5) {
+                        drawPath(capsule, Color.Black.copy(alpha = .007f + .017f * raised),
+                            style = Stroke(i * 2.6.dp.toPx()))
+                    }
+                }
             }
-            clipPath(oval) {
-                val zoom = 1.035f + up * .085f
-                scale(zoom, zoom, lens.center) { translate(0f, -pad) { drawLayer(strip) } }
-                drawRect(base.copy(alpha = if (blur) .16f else .48f))
-                drawRect(rim.copy(alpha = if (dark) .085f else .044f * (1f - up.coerceAtMost(1f))))
+            clipPath(capsule) {
+                val zoom = 1.035f + raised * .105f
+                scale(zoom + .16f, zoom + .16f, lens.center) { translate(0f, -pad) { drawLayer(strip) } }
+                clipPath(inner) {
+                    scale(zoom, zoom, lens.center) { translate(0f, -pad) { drawLayer(strip) } }
+                }
+                drawRect(base.copy(alpha = if (blur) .08f else .26f))
+                val shade = if (dark) .145f else .062f
+                drawRect(rim.copy(alpha = shade * (1f - raised * .92f)))
                 drawRect(Brush.verticalGradient(listOf(
-                    Color.White.copy(alpha = if (dark) .11f else .32f), Color.Transparent,
-                    Color.White.copy(alpha = if (dark) .035f else .12f)), lens.top, lens.bottom))
+                    Color.White.copy(alpha = if (dark) .09f else .18f), Color.Transparent,
+                    Color.White.copy(alpha = if (dark) .03f else .08f)), lens.top, lens.bottom))
             }
-            drawOval(rim.copy(alpha = .09f + .075f * up), lens.topLeft, lens.size, style = Stroke(edge))
-            drawOval(Brush.linearGradient(listOf(Color.White.copy(alpha = if (dark) .19f else .80f),
-                Color.Transparent, Color.White.copy(alpha = if (dark) .08f else .56f)), lens.topLeft, lens.bottomRight),
-                lens.topLeft + Offset(edge, edge), Size(lens.width - edge * 2, lens.height - edge * 2), style = Stroke(edge))
+            drawPath(capsule, rim.copy(alpha = .105f + .12f * raised), style = Stroke(edge))
+            drawPath(inner, Brush.linearGradient(listOf(Color.White.copy(alpha = if (dark) .24f else .67f),
+                Color.Transparent, Color.White.copy(alpha = if (dark) .09f else .42f)), lens.topLeft, lens.bottomRight),
+                style = Stroke(edge))
         }
         Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
             entries.forEachIndexed { index, entry ->
@@ -209,17 +231,22 @@ private fun TabBar(pager: TabPager<Tab>, entries: List<Tab>, page: GraphicsLayer
                 val tone = lerp(ink, activeInk, proximity)
                 Column(
                     Modifier.weight(1f).fillMaxHeight()
+                        .graphicsLayer {
+                            val magnify = 1f + .115f * proximity * maxOf(lift.value, jelly.value)
+                            scaleX = magnify
+                            scaleY = magnify
+                        }
                         .semantics {
                             selected = entry == pager.selected
                             role = Role.Tab
-                            onClick { select(index); true }
+                            onClick { release(index); true }
                         },
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center
                 ) {
-                    Icon(entry.icon, null, tint = tone, modifier = Modifier.size(24.dp))
+                    Icon(entry.icon, null, tint = tone, modifier = Modifier.size(27.dp))
                     Spacer(Modifier.height(1.dp))
-                    Text(entry.label, fontSize = 12.sp, lineHeight = 15.sp, color = tone,
+                    Text(entry.label, fontSize = 12.5.sp, lineHeight = 15.sp, color = tone,
                         fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                 }

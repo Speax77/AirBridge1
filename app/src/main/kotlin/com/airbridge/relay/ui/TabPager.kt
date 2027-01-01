@@ -103,18 +103,20 @@ internal fun barTapIndex(x: Float, width: Float, count: Int, rtl: Boolean): Int?
 
 @Composable
 internal fun Modifier.lensGesture(
-    count: Int, onPress: (Boolean) -> Unit, preview: (Float?) -> Unit, select: (Int) -> Unit
+    count: Int, onPress: (Int) -> Unit, preview: (Float) -> Unit, onRelease: (Int?) -> Unit
 ): Modifier {
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val press = rememberUpdatedState(onPress)
     val move = rememberUpdatedState(preview)
-    val commit = rememberUpdatedState(select)
+    val release = rememberUpdatedState(onRelease)
     return pointerInput(count, rtl) {
         awaitEachGesture {
             val down = awaitFirstDown()
             down.consume()
-            press.value(true)
+            val index = barTapIndex(down.position.x, size.width.toFloat(), count, rtl) ?: return@awaitEachGesture
+            press.value(index)
             var dragging = false
+            var destination: Int? = null
             try {
                 while (true) {
                     val event = awaitPointerEvent()
@@ -125,7 +127,7 @@ internal fun Modifier.lensGesture(
                     change.consume()
                     if (!change.pressed) {
                         if (change.position.y in -size.height.toFloat()..(2f * size.height)) {
-                            barTapIndex(x, size.width.toFloat(), count, rtl)?.let(commit.value)
+                            destination = if (dragging) barTapIndex(x, size.width.toFloat(), count, rtl) else index
                         }
                         break
                     }
@@ -135,8 +137,7 @@ internal fun Modifier.lensGesture(
                     }
                 }
             } finally {
-                press.value(false)
-                move.value(null)
+                release.value(destination)
             }
         }
     }

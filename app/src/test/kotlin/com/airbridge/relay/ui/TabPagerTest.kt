@@ -22,6 +22,15 @@ class TabPagerTest {
         assertEquals(press.center.y, rest.center.y, .001f)
     }
 
+    @Test fun referenceCapsuleProportionsAtRestAndWhileHeld() {
+        val rest = glassLensBounds(1064f, 167f, 3, 1f, false, 0f, 10.5f)
+        val held = glassLensBounds(1064f, 167f, 3, 1f, false, 1f, 10.5f)
+        assertEquals(282f, rest.width, 2f)
+        assertEquals(146f, rest.height, 1f)
+        assertEquals(318f, held.width, 2f)
+        assertEquals(191f, held.height, 1f)
+    }
+
     @Test fun dragDoesNotSwallowTwoTargetsOrClipEnds() {
         for (width in listOf(296f, 360f, 420f)) {
             for (i in -1..21) {

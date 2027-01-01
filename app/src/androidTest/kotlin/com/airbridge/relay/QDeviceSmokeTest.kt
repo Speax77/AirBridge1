@@ -90,6 +90,12 @@ class QDeviceSmokeTest {
         val start = tab("状态").fetchSemanticsNode().boundsInRoot.center
         val end = tab("记录").fetchSemanticsNode().boundsInRoot.center
         capture("idle")
+        compose.onRoot().performTouchInput { down(end) }
+        capture("preview")
+        tab("状态").assertIsSelected()
+        compose.onRoot().performTouchInput { cancel() }
+        compose.waitForIdle()
+        tab("状态").assertIsSelected()
         compose.onRoot().performTouchInput { down(start) }
         capture("held")
         compose.onRoot().performTouchInput { moveTo((start + end) / 2f, 320) }
@@ -101,6 +107,13 @@ class QDeviceSmokeTest {
         capture("release")
         compose.runOnIdle { AppGraph.settings.updateThemeMode(ThemeMode.DARK) }
         capture("dark")
+        compose.runOnIdle { AppGraph.settings.updateThemeMode(ThemeMode.LIGHT) }
+        tab("设置").performTouchInput { click(center) }
+        compose.waitForIdle()
+        compose.onRoot().performTouchInput { down(end) }
+        capture("color")
+        tab("设置").assertIsSelected()
+        compose.onRoot().performTouchInput { up() }
     }
 
     @Test fun rapidTouchTapsInterruptThePreviousAnimation() {
