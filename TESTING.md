@@ -166,3 +166,11 @@ Android Debug 输出在 app/build/outputs/apk/debug/。GitHub Actions 仅生成�
 [Android 15 模拟器](https://github.com/Speax77/AirBridge1/actions/runs/53117833928) 的 9 项用例全部通过，0 跳过。已检查 1080 像素宽屏幕的静止、按住、拖动、松手、深色与设置列表透色截图。按下「记录」时高亮先移动，取消后「状态」仍被选中。拖动松手后「记录」被选中。设备报告 SHA-256 为 `d21bd83006485630c8511f65250520f0909692395dfe18cc3b1da550bb8cd33e`。
 
 尚未在 ColorOS 真机验证触感、帧率和覆盖安装。
+
+## Echo 1.0.3-dev · code 9
+
+[66604fd 构建](https://github.com/Speax77/AirBridge1/actions/runs/53120122997) 30 项单元测试通过。[Android 15 模拟器](https://github.com/Speax77/AirBridge1/actions/runs/53120122952) 11 项测试通过，0 跳过。已核对两份报告的 SHA-256。
+
+测试仅使用干净的模拟器和本机测试配置。切换短信开关后确认接收器注销并重新注册。暂停外发，用模拟器控制台送达一条普通短信和一条测试验证码。验证两条短信恰好生成两条待发记录，发送次数均为 0，检查页的数据源显示已入队。另测中文短信、验证码、空白内容与重复投递。未验证真实运营商、ColorOS 系统投递及 iPhone 最终收取。
+
+`Echo_1.0.3-dev.apk` 共 18,628,549 字节，SHA-256 为 `41c57bb572c8b6be43d74e7d1cb52ca8c2c19e501d7ead08bf6351597e417340`。沿用开发证书。权限清单与上版一致，签名 v1/v2/v3、包名、版本、zipalign、许可证与文件完整性检查均已通过。
