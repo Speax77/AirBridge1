@@ -182,3 +182,11 @@ Android Debug 输出在 app/build/outputs/apk/debug/。GitHub Actions 仅生成�
 `Echo_1.0.4-dev.apk` 共 18,632,645 字节，SHA-256 为 `f29489615bd5be218339f41e84efa4ecbb71811b7e17fcf8afb404a95feb4fc7`。沿用开发证书。包名、权限清单与上版一致，签名 v1/v2/v3、版本、zipalign、许可证和文件完整性检查通过。
 
 [Android 15 模拟器](https://github.com/Speax77/AirBridge1/actions/runs/53123418665) 的 12 项测试全部通过，0 跳过。按住「记录」后松手，每 64 毫秒从画面测一次中间标签蓝色图标和文字的总高度，含松手前的值依次为 120、118、113、110、108、108、108、108 像素。高亮保留在中间，切页后「记录」选中。逐像素对比 1.0.3-dev 和 1.0.4-dev 同一模拟器配置的 7 组导航栏截图，静止、按住、预览、拖动、松手后、深色和列表透色各组均无差异。两份测试报告的 SHA-256 均已核对。未测 ColorOS 真机触感和实际帧率。
+
+## Echo 1.0.5-dev · code 11
+
+[c031e8e 构建](https://github.com/Speax77/AirBridge1/actions/runs/53161909260) 的 33 项单元测试全部通过，0 跳过。新测试逐一核对短信、通知、来电、未接来电、测试五个分组名。加密和普通推送共用同一份分组设置。比对两版 APK 的应用代码，1.0.4-dev 中存在的旧分组前缀已移除，五个 Echo 标签均在 1.0.5-dev 包内。
+
+`Echo_1.0.5-dev.apk` 共 18,632,645 字节，SHA-256 为 `ba3381bb9199fe7b3ec4538f7d2015ebeb355b4aec37ed45940634dde391cee7`。签名证书、包名、权限清单和许可文件与上一版相同，签名 v1/v2/v3、版本、zipalign 和完整性检查通过。
+
+[Android 15 模拟器](https://github.com/Speax77/AirBridge1/actions/runs/53161909273) 的 12 项测试通过，0 跳过。两份构建报告均已校验 SHA-256。未向真实设备发送消息，尚未实测 iPhone 上的 Bark 展示。
