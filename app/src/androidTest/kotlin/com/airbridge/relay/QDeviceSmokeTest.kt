@@ -11,6 +11,13 @@ import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.graphics.asAndroidBitmap
+import android.graphics.Bitmap
+import android.util.Base64
+import android.util.Log
+import java.io.ByteArrayOutputStream
+import kotlinx.coroutines.flow.first
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.onNodeWithText
@@ -59,6 +66,41 @@ class QDeviceSmokeTest {
             RelayService.stop(compose.activity)
             AppGraph.settings.updateThemeMode(ThemeMode.LIGHT)
         }
+    }
+
+    @Test fun navigationRenderingOnCleanEmulator() {
+        if (!android.os.Build.FINGERPRINT.contains("generic") && !android.os.Build.MODEL.contains("sdk")) return
+        val context = compose.activity
+        val dao = com.airbridge.relay.data.AppDatabase.get(context).messageDao()
+        check(kotlinx.coroutines.runBlocking { dao.recent(1).first().isEmpty() })
+        val bounds = compose.onNodeWithTag("echo-tabs").fetchSemanticsNode().boundsInRoot
+        val margin = (bounds.height * .31f).toInt()
+        fun capture(name: String) {
+            compose.waitForIdle()
+            val screen = compose.onRoot().captureToImage().asAndroidBitmap()
+            val top = (bounds.top.toInt() - margin).coerceAtLeast(0)
+            val bottom = (bounds.bottom.toInt() + margin).coerceAtMost(screen.height)
+            val bar = Bitmap.createBitmap(screen, 0, top, screen.width, bottom - top)
+            val bytes = ByteArrayOutputStream()
+            bar.compress(Bitmap.CompressFormat.PNG, 100, bytes)
+            Base64.encodeToString(bytes.toByteArray(), Base64.NO_WRAP).chunked(3200).forEachIndexed { i, chunk ->
+                Log.i("EchoBarTest", "$name/$i/$chunk")
+            }
+        }
+        val start = tab("状态").fetchSemanticsNode().boundsInRoot.center
+        val end = tab("记录").fetchSemanticsNode().boundsInRoot.center
+        capture("idle")
+        compose.onRoot().performTouchInput { down(start) }
+        capture("held")
+        compose.onRoot().performTouchInput { moveTo((start + end) / 2f, 320) }
+        capture("drag")
+        tab("状态").assertIsSelected()
+        compose.onRoot().performTouchInput { moveTo(end, 200); up() }
+        compose.waitForIdle()
+        tab("记录").assertIsSelected()
+        capture("release")
+        compose.runOnIdle { AppGraph.settings.updateThemeMode(ThemeMode.DARK) }
+        capture("dark")
     }
 
     @Test fun rapidTouchTapsInterruptThePreviousAnimation() {
