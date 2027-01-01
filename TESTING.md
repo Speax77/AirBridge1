@@ -146,3 +146,13 @@ Android Debug 输出在 app/build/outputs/apk/debug/。GitHub Actions 仅生成�
 - [设备 CI](https://github.com/Speax77/AirBridge1/actions/runs/52447016063) 成功，Android 15 模拟器实测 6 项全部通过（0 失败、0 跳过）：引导从接收端角色重选发送端，逐步单次触摸跳过/下一步进入应用；导航快速点击、两端拖动及暗色切换、角色双向切换、Activity 3 次停止/恢复服务状态、AndroidKeyStore。报告 ZIP SHA-256 `8eaa6b57f434c6af9cd5739911fbc6f09b32a9b77e0f872980ff0205a30d6ba6` 已核验。
 - 固定签名 APK：`Q_0.3.2-dev.apk`，21,933,671 字节（20.92 MiB），SHA-256 `07ebccdf91fdb2766f7d5d4f2cb03573557c48d2c41c8cda90f13ac65f4dbc3c`。包名 com.speax77.q，versionCode 5，versionName 0.3.2-dev，targetSdk 35，应用名 Q，固定证书 SHA-256 `cca9360178e47834a91293c9920d1a3644454b373497d40d2e3d4d73155d01f1`；v1/v2/v3、zipalign、包内许可及保存大小已核验，签名与 0.3.0/0.3.1 一致。
 - 当前版本删除粒子展示及其每帧渲染、几何缓存和专用消息订阅，前述 0.3.0 粒子预算不再适用。导航仅调整共享壁纸采样混合、底色、阴影与镜片透明度，未新增 GPU 模拟；引导移除 900 ms 点击冷却及整页动画。250 ms 权限弹窗防误触仍保留。后台转发与恢复策略不变。上述为实现与模拟器功能回归，不是实体 ColorOS 的帧率、功耗、内存、视觉或长期保活实测。
+
+### Echo 1.0.1-dev
+
+[构建与单测](https://github.com/Speax77/AirBridge1/actions/runs/53102275234) 对应提交 `94bae28afdfd21b7b9268662257d3c5ccf499df6`。29 项单元测试全部通过，0 跳过。新增状态环优先级、快速与慢速发送、失败后恢复的测试，更新椭圆浮起、拖动宽度及边界测试。构建 ZIP 的 SHA-256 已核验为 `fa824c58aef16037d3b6061fa1a129c1fc7ec978afbdfed5d2957defa9dc621d`。
+
+同签名开发包 `Echo_1.0.1-dev.apk`，18,620,357 字节，SHA-256 为 `664640b538deab0f9c92591afe0749d853b426afb1707d1a0e93c2bd7728100b`。版本号 7，包名 com.speax77.q。证书 SHA-256 与上版一致，签名 v1/v2/v3、zipalign、许可证文件、权限清单均已比对。安装包增加 20 KiB，不能据此推断运行内存和耗电。
+
+[Android 15 模拟器](https://github.com/Speax77/AirBridge1/actions/runs/53102275230) 8 项用例全部通过，0 失败，0 跳过。覆盖快速点击、拖动中预览与松手切页、滑回原处、深色切换、关闭及暂停状态、前后台三次切换、设备密钥、记录上限和计数迁移。设备报告 ZIP 的 SHA-256 已核验为 `41ac6bbe61a1da4b4e288805fe4f3782a91772d5f409872131830206c96c8527`。
+
+仍需实体设备核对高透效果、实际刷新率、功耗与 ColorOS 长期保活，以及真实来电和 Bark 收取效果。
