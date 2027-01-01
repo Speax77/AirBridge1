@@ -116,6 +116,48 @@ class QDeviceSmokeTest {
         compose.onRoot().performTouchInput { up() }
     }
 
+    @Test fun releasedLensStaysOnTargetAndShrinksWithoutAnotherPulse() {
+        val end = tab("记录").fetchSemanticsNode().boundsInRoot.center
+        compose.onRoot().performTouchInput { down(end) }
+        compose.waitForIdle()
+        tab("状态").assertIsSelected()
+        val bar = compose.onNodeWithTag("echo-tabs")
+        // 只量蓝色图标和文字的高度，同时确认松手后它们仍在中间一栏。
+        fun blueHeight(): Int {
+            val frame = bar.captureToImage().asAndroidBitmap()
+            val line = IntArray(frame.width)
+            var top = frame.height
+            var bottom = -1
+            for (y in 0 until frame.height) {
+                frame.getPixels(line, 0, frame.width, 0, y, frame.width, 1)
+                for (x in frame.width * 2 / 5 until frame.width * 3 / 5) {
+                    val color = line[x]
+                    if (android.graphics.Color.blue(color) - android.graphics.Color.red(color) > 170) {
+                        top = minOf(top, y)
+                        bottom = y
+                        break
+                    }
+                }
+            }
+            assertTrue("记录标签在回落时失去高亮", bottom > top)
+            return bottom - top + 1
+        }
+        val held = blueHeight()
+        compose.mainClock.autoAdvance = false
+        compose.onRoot().performTouchInput { up() }
+        val heights = mutableListOf(held)
+        repeat(7) {
+            compose.mainClock.advanceTimeBy(64)
+            heights += blueHeight()
+        }
+        Log.i("EchoBarTest", "release heights $heights")
+        assertTrue(heights.zipWithNext().all { (a, b) -> b <= a + 2 })
+        assertTrue(heights.last() < held * .96f)
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        tab("记录").assertIsSelected()
+    }
+
     @Test fun rapidTouchTapsInterruptThePreviousAnimation() {
         compose.onAllNodes(tabRole, useUnmergedTree = true).assertCountEquals(3)
         tab("状态").assertIsSelected()

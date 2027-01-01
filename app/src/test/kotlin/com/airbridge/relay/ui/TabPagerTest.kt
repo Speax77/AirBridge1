@@ -31,6 +31,29 @@ class TabPagerTest {
         assertEquals(191f, held.height, 1f)
     }
 
+    @Test fun releaseKeepsShrinkingFromTheVisibleHeightWithoutRebound() {
+        assertTrue(LensReturn.durationMillis in 280..350)
+        for (start in listOf(.12f, .5f, 1f)) {
+            var previous = glassLensBounds(360f, 60f, 3, 1f, false, start, 4f)
+            for (ms in 1..LensReturn.durationMillis) {
+                val progress = LensReturn.easing.transform(ms.toFloat() / LensReturn.durationMillis)
+                val box = glassLensBounds(360f, 60f, 3, 1f, false, start * (1f - progress), 4f)
+                assertTrue(box.height <= previous.height + .001f)
+                assertTrue(box.width <= previous.width + .001f)
+                assertEquals(previous.center.x, box.center.x, .001f)
+                previous = box
+            }
+            assertEquals(52f, previous.height, .001f)
+            assertEquals(96f, previous.width, .001f)
+        }
+    }
+
+    @Test fun releaseRetainsSomeWidthAsTheTopAndBottomClose() {
+        val halfway = glassLensBounds(360f, 60f, 3, 1f, false, .5f, 4f)
+        assertTrue(halfway.width > (96f + 108f) / 2f)
+        assertEquals((52f + 68.7f) / 2f, halfway.height, .001f)
+    }
+
     @Test fun dragDoesNotSwallowTwoTargetsOrClipEnds() {
         for (width in listOf(296f, 360f, 420f)) {
             for (i in -1..21) {

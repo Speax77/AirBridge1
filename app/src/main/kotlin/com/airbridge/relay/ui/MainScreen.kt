@@ -22,7 +22,8 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -32,14 +33,15 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.runtime.mutableIntStateOf
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.round
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -94,6 +96,8 @@ fun MainScreen() {
     }
 }
 
+internal val LensReturn = tween<Float>(310, easing = CubicBezierEasing(.26f, 0f, .22f, 1f))
+
 internal fun glassLensBounds(width: Float, height: Float, count: Int, position: Float,
                              rtl: Boolean, pull: Float, inset: Float): Rect {
     if (count <= 0 || width <= 0f || height <= inset * 2f) return Rect.Zero
@@ -101,9 +105,11 @@ internal fun glassLensBounds(width: Float, height: Float, count: Int, position: 
     val p = position.coerceIn(0f, count - 1f)
     val center = ((if (rtl) count - 1 - p else p) + .5f) * slot
     val travel = abs(p - round(p)) * 2f
-    val lift = pull.coerceIn(-.2f, 1.12f)
+    val lift = pull.coerceIn(0f, 1f)
     val restWidth = minOf(slot * .80f, height * 1.82f)
-    val w = minOf(restWidth * (1f + lift * (.125f + .085f * travel)), slot * .98f)
+    // 高度先收，宽度稍后跟上，按住与静止时仍保持原来的比例。
+    val spread = .112f * lift * (1f - lift)
+    val w = minOf(restWidth * (1f + lift * (.125f + .085f * travel) + spread), slot * .98f)
     val h = height - 2 * inset + lift * (2 * inset + height * .145f)
     return Rect(center - w / 2, (height - h) / 2, center + w / 2, (height + h) / 2)
 }
@@ -115,40 +121,47 @@ private fun TabBar(pager: TabPager<Tab>, entries: List<Tab>, page: GraphicsLayer
     val ink = if (dark) Color.White else Color(0xFF09090B)
     val activeInk = if (dark) Color(0xFF409CFF) else Color(0xFF007AFF)
     val haptics = LocalHapticFeedback.current
-    var pressed by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val lift = remember { Animatable(0f).apply { updateBounds(0f, 1f) } }
+    var motion by remember { mutableStateOf<Job?>(null) }
     var drag by remember { mutableStateOf<Float?>(null) }
-    var destination by remember { mutableIntStateOf(0) }
     var glide by remember { mutableStateOf<Animatable<Float, AnimationVector1D>?>(null) }
-    var pulse by remember { mutableIntStateOf(0) }
-    val jelly = remember { Animatable(0f) }
     val position = drag ?: glide?.value ?: pager.position
-    fun moveTo(index: Int) {
+
+    fun moveTo(index: Int, held: Boolean, cancelled: Boolean = false) {
+        val target = index.toFloat()
         val start = drag ?: glide?.value ?: pager.position
+        val speed = glide?.takeIf { drag == null && it.targetValue == target }?.velocity ?: 0f
+        motion?.cancel()
         drag = null
-        destination = index
-        glide = Animatable(start)
+        val lens = Animatable(start)
+        glide = lens
+        motion = scope.launch {
+            val slide = launch {
+                lens.animateTo(target, spring(dampingRatio = if (held) .67f else .85f, stiffness = 510f),
+                    initialVelocity = speed)
+            }
+            if (held) {
+                lift.animateTo(1f, spring(dampingRatio = .71f, stiffness = 570f))
+            } else {
+                // 极短点击可能在第一帧绘制前就已抬手，只在尚未浮起时补一次放大。
+                if (!cancelled && lift.value == 0f) {
+                    lift.animateTo(1f, tween(95, easing = LinearOutSlowInEasing))
+                }
+                lift.animateTo(0f, LensReturn)
+                slide.join()
+                // 页面还在滑入时，保留目标位置，避免滑块跳回上一页。
+                if (glide === lens) glide = null
+            }
+        }
     }
+
     fun release(index: Int?) {
-        pressed = false
-        moveTo(index ?: pager.state.currentPage)
+        moveTo(index ?: pager.state.currentPage, held = false, cancelled = index == null)
         if (index != null) {
-            pulse++
             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
             pager.select(entries[index])
         }
-    }
-    LaunchedEffect(glide) {
-        val lens = glide ?: return@LaunchedEffect
-        lens.animateTo(destination.toFloat(), spring(dampingRatio = .67f, stiffness = 510f))
-        if (!pressed && glide === lens) glide = null
-    }
-    val lift = animateFloatAsState(if (pressed) 1f else 0f,
-        spring(dampingRatio = .71f, stiffness = 570f), label = "lift")
-    LaunchedEffect(pulse) {
-        if (pulse == 0) return@LaunchedEffect
-        jelly.snapTo(lift.value.coerceAtLeast(.12f))
-        jelly.animateTo(1.04f, tween(95))
-        jelly.animateTo(0f, spring(dampingRatio = .48f, stiffness = 315f))
     }
     var origin by remember { mutableStateOf(Offset.Zero) }
     val strip = rememberGraphicsLayer()
@@ -160,15 +173,14 @@ private fun TabBar(pager: TabPager<Tab>, entries: List<Tab>, page: GraphicsLayer
         .height(80.dp).testTag("echo-tabs")
         .onGloballyPositioned { origin = it.positionInRoot() }
         .lensGesture(entries.size, { index ->
-            pressed = true
-            moveTo(index)
+            moveTo(index, held = true)
         }, { drag = it }, ::release)) {
         Canvas(Modifier.matchParentSize()) {
-            val up = maxOf(lift.value, jelly.value)
+            val raised = lift.value
             val railHeight = (size.width * 167f / 1064f).coerceIn(54.dp.toPx(), 62.dp.toPx())
             val gap = (size.height - railHeight) / 2
             val rail = Rect(0f, gap, size.width, size.height - gap)
-            val lens = glassLensBounds(size.width, railHeight, entries.size, position, rtl, up, railHeight * .063f)
+            val lens = glassLensBounds(size.width, railHeight, entries.size, position, rtl, raised, railHeight * .063f)
                 .translate(Offset(0f, gap))
             if (lens.isEmpty) return@Canvas
             val edge = .6.dp.toPx()
@@ -181,7 +193,6 @@ private fun TabBar(pager: TabPager<Tab>, entries: List<Tab>, page: GraphicsLayer
             val blur = Build.VERSION.SDK_INT >= 31
             val rim = if (dark) Color.White else Color.Black
             val base = if (dark) Color(0xFF161618) else Color.White
-            val raised = up.coerceIn(0f, 1f)
             val pad = 12.dp.toPx()
             val offset = pageOrigin - origin
             // Reuse the page display list. Only the strip under the glass needs a blur pass.
@@ -232,7 +243,7 @@ private fun TabBar(pager: TabPager<Tab>, entries: List<Tab>, page: GraphicsLayer
                 Column(
                     Modifier.weight(1f).fillMaxHeight()
                         .graphicsLayer {
-                            val magnify = 1f + .115f * proximity * maxOf(lift.value, jelly.value)
+                            val magnify = 1f + .115f * proximity * lift.value
                             scaleX = magnify
                             scaleY = magnify
                         }
